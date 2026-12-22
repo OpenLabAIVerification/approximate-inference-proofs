@@ -1,0 +1,53 @@
+[package]
+name = "ni"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+spain = { path = "../../spain" }
+model = { path = "../../model" }
+parse = { path = "../../parse" }
+ff = { path = "../../ff" }
+iop = { path = "../../iop" }
+i256 = { version = "0.2.2", features = ["i512"] }
+stream = { path = "../../stream" }
+transcript = { path = "../transcript" }
+bitz = { path = "../bitz" }
+ntt = { path = "../ntt" }
+rug = "1.28.1"
+rayon = "1.11.0"
+serde = { version = "1.0.219", features = ["derive"] }
+serde_json = { version = "1.0.140", features = ["float_roundtrip"] }
+clap = { version = "4.5.53", features = ["derive"] }
+
+[[bin]]
+name = "census"
+path = "src/bin/census.rs"
+
+[[bin]]
+name = "ni-prove"
+path = "src/bin/ni_prove.rs"
+
+[[bin]]
+name = "ni-verify"
+path = "src/bin/ni_verify.rs"
+
+[[bin]]
+name = "ni-tamper"
+path = "src/bin/ni_tamper.rs"
+
+[[bin]]
+name = "ni-expand"
+path = "src/bin/ni_expand.rs"
+
+[[bin]]
+name = "ni-v2-theta"
+path = "src/bin/ni_v2_theta.rs"
+
+[[bin]]
+name = "ni-v2-witness"
+path = "src/bin/ni_v2_witness.rs"
+
+[[bin]]
+name = "ni-v2-shape"
+path = "src/bin/ni_v2_shape.rs"

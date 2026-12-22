@@ -1,0 +1,11 @@
+# Code generation: portable by default (docs/BUILD.md, section 1). x86-64-v3 (AVX2, BMI1/2, FMA,
+# MOVBE; every Intel Xeon since Haswell and every AMD EPYC) plus PCLMULQDQ, so that `gf128`'s
+# product inlines into vector registers without a run-time check. No AVX-512: the binaries run on
+# any x86-64-v3 CPU, with or without AVX-512, whichever machine built them (AVX-512 is an optional
+# second build, docs/BUILD.md section 3). The proof bytes are the same in every build.
+#
+# A build for the build machine's own CPU (faster on AVX-512 hosts; its binaries may stop with
+# "illegal instruction" anywhere else): RUSTFLAGS="-C target-cpu=native" cargo build --release ...
+# (RUSTFLAGS replaces these flags).
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=x86-64-v3", "-C", "target-feature=+pclmulqdq"]

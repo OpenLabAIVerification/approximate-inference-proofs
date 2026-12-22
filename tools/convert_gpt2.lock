@@ -1,0 +1,7 @@
+# convert_gpt2.py's pinned tools. Exact versions; convert_gpt2.py refuses others.
+python==3.11
+numpy==2.3.3
+onnx==1.18.0
+protobuf==7.36.2
+# The release: openai-community/gpt2 @ 607a30d783dfa663caf39e06633721c8d4cfcd7e, seven files with
+# the sha256 digests pinned in convert_gpt2.py (RELEASE_FILES).

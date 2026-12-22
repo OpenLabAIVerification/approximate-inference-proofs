@@ -1,0 +1,7 @@
+# The toolchain the code is built and tested with: rustc 1.98.0-nightly (13f1859f2 2026-06-27),
+# cargo 1.98.0-nightly (a335d47ff 2026-06-26). Nightly because `model` uses `f128` and `dark` uses
+# `generic_const_exprs`. rustup installs it on the first cargo command (docs/BUILD.md).
+[toolchain]
+channel = "nightly-2026-06-28"
+components = ["rustc", "cargo", "rust-std"]
+profile = "minimal"

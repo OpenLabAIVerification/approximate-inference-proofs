@@ -1,0 +1,9 @@
+[package]
+name = "merkle"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+gf128 = { path = "../gf128" }
+transcript = { path = "../transcript" }
+rayon = "1.11.0"

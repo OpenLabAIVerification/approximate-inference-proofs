@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+
+members = [
+    "ff", "dark", "parse", "iop", "spain", "stream", "model", "eval-utils", "protocol",
+    "nizk/gf128", "nizk/ntt", "nizk/merkle", "nizk/transcript", "nizk/bitz", "nizk/ni"
+]

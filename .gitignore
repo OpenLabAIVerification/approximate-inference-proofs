@@ -1,0 +1,12 @@
+/**/target
+.DS_Store
+/**/*.svg
+.*.swp
+/**/*.pkl
+/**/export
+.vscode
+dark_*
+.venv
+/**/lp-zkif
+prover_cost.json
+verifier_cost.json

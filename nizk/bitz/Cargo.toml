@@ -1,0 +1,38 @@
+[package]
+name = "bitz"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+gf128 = { path = "../gf128" }
+ntt = { path = "../ntt" }
+merkle = { path = "../merkle" }
+transcript = { path = "../transcript" }
+rayon = "1.11.0"
+serde_json = "1.0.140"
+rug = "1.28.1"
+memmap2 = "0.9.5"
+
+[[bin]]
+name = "bitz-bench"
+path = "src/bin/bitz_bench.rs"
+
+[[bin]]
+name = "phase4-bench"
+path = "src/bin/phase4_bench.rs"
+
+[[bin]]
+name = "phase5-bench"
+path = "src/bin/phase5_bench.rs"
+
+[[bin]]
+name = "theta-commit"
+path = "src/bin/theta_commit.rs"
+
+[[bin]]
+name = "v1-bench"
+path = "src/bin/v1_bench.rs"
+
+[[bin]]
+name = "b34-bench"
+path = "src/bin/b34_bench.rs"

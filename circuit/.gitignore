@@ -1,0 +1,6 @@
+.env
+__pycache__/
+onnx/*
+!onnx/gelu-32x3072.onnx
+!onnx/layernorm-32x768.onnx
+!onnx/softmax-32x32.onnx
