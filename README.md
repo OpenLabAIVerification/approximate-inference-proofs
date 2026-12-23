@@ -104,33 +104,43 @@ token ids. The verifier must make or check its own (`docs/PROTOCOL.md` §3.8).
 CPU only; no GPU is used. Memory in GiB (2^30 B, the largest resident set of the process), files
 in GB (10^9 B).
 
-**Measured at 32 + 32** (32 prompt and 32 reply tokens, F47) on one x86-64 test machine with 16
-CPUs, natively (not in a container):
+All measurements are at F47, on one x86-64 test machine with 16 CPUs, natively (not in a container).
+`n + n` means `n` prompt tokens and `n` reply tokens.
+
+### Measured with the generator, up to 64 + 64
+
+One run each, `T = 2^−12`. No matrix file is written or read.
+
+| step | 32 + 32 | 64 + 64 |
+|---|---|---|
+| generator (`script.generate`) | 32 s | 30 s, 7.8 GiB |
+| executor (`ni-v2-witness`) | 28.9 s | 65 s, 3.9 GiB |
+| prover (`ni-prove`) | 59.8 s, 8.9 GiB | **112 s, 15.6 GiB** |
+| verifier (`ni-verify`) | 0.92 s, 0.16 GiB | **1.6 s, 0.30 GiB** |
+| proof size | 1,250,835 B | 1,299,627 B |
+
+The weight commitment (`theta-commit`) is made once per model: about 8 s, under 8 GiB.
+
+### Measured with the compiler, at 32 + 32
 
 | step | peak memory | time |
 |---|---|---|
 | compile (one-time per shape) | 9.4 GiB | about 21 min |
-| weight commitment (`theta-commit`, one-time per model) | under 8 GiB | about 8 s |
-| executor (`ni-v2-witness`) | 3.8 GiB | about 30 s |
-| prover (`ni-prove`) | 9.3–10.2 GiB | about 56–59 s |
-| verifier (`ni-verify`) | 0.27–0.34 GiB | about 2 s |
+| executor | 3.8 GiB | about 30 s |
+| prover | 9.3–10.2 GiB | about 56–59 s |
+| verifier | 0.27–0.34 GiB | about 2 s |
 | proof size | — | 1,251,095 B, plus a 564 B statement |
 
-The prover alone was also run at 64 + 64: 15.5 GiB, 126 s.
+With the compiler, only the prover was measured at 64 + 64: 15.5 GiB, 126 s.
 
-These figures are for an instance from the compiler. **With an instance from the generator**, on
-the same machine (F47, `T = 2^−12`, one run each):
+### Projected for 512 + 512 (1,024 positions)
 
-| step | 32 + 32 | 64 + 64 |
-|---|---|---|
-| generator | 32 s | 30 s, 7.8 GiB |
-| executor | 28.9 s | 65 s, 3.9 GiB |
-| prover | 59.8 s, 8.9 GiB | 112 s, 15.6 GiB |
-| verifier | 0.92 s, 0.16 GiB | 1.6 s, 0.30 GiB |
-| proof size | 1,250,835 B | 1,299,627 B |
+**With the generator,** the instance for this size has been made: 27 s and 9.0 GB of memory
+(measured). It replaces the 10–12 h compile and the 45.7 GB of matrix files below. The prover's work
+on the matrices is projected at about 190 s, against about 305 s from the compact files, and it reads
+no matrix file. No such instance has been executed, proved or verified.
 
-**Projected for a 512-token prompt and a 512-token reply** (1,024 positions, F47; models fitted to
-the smaller sizes, not runs), with an instance from the compiler:
+**With the compiler** (models fitted to the smaller sizes, not runs):
 
 | step | peak memory | time | notes |
 |---|---|---|---|
@@ -139,11 +149,6 @@ the smaller sizes, not runs), with an instance from the compiler:
 | prover | 94–102 GiB | about 825–1,105 s | at 3 GB/s disk; reads about 230 GB of matrix files per proof; a disk store of about 103 GB per proof |
 | verifier | about 2.7 GiB | about 39–44 s | reads the 45.7 GB of compact matrix files once per proof |
 | proof size | — | about 1.5–1.8 MB | |
-
-**With the generator** the instance for this size has been made: 27 s and 9.0 GB of memory
-(measured). It replaces the 10–12 h compile and the 45.7 GB of matrix files. The prover's work on the
-matrices is projected at about 190 s, against about 305 s from the compact files, and it reads no
-matrix file. No such instance has been executed, proved or verified.
 
 ## Not yet measured
 
