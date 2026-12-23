@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 304" width="880" height="304" role="img" aria-label="The prover sends commitments, sum-checks and openings; the verifier answers with random numbers and accepts or refuses." font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<path d="M150 14V292" stroke="#e5672a" stroke-width="3"/>
+<path d="M730 14V292" stroke="#14a89a" stroke-width="3"/>
+<text x="130" y="34" fill="#ff9a66" font-size="18" font-weight="650" text-anchor="end">Prover</text>
+<text x="130" y="56" fill="#93a09d" font-size="14" font-weight="400" text-anchor="end">runs GPT-2</text>
+<text x="750" y="34" fill="#4fd1c3" font-size="18" font-weight="650" text-anchor="start">Verifier</text>
+<text x="750" y="56" fill="#93a09d" font-size="14" font-weight="400" text-anchor="start">does not</text>
+<text x="750" y="288" fill="#4fd1c3" font-size="15" font-weight="650" text-anchor="start">Accept, or refuse</text>
+<text x="170" y="39" fill="#f3f7f6" font-size="15.5" font-weight="400" text-anchor="start">Commitment to every value of the pass, and the total error</text>
+<path d="M150 50H722" stroke="#e5672a" stroke-width="2"/>
+<path d="M727 50l-10 -5.5v11z" fill="#e5672a"/>
+<text x="710" y="91" fill="#f3f7f6" font-size="15.5" font-weight="400" text-anchor="end">A random 128-bit prime</text>
+<path d="M730 102H158" stroke="#14a89a" stroke-width="2"/>
+<path d="M153 102l10 -5.5v11z" fill="#14a89a"/>
+<text x="170" y="143" fill="#f3f7f6" font-size="15.5" font-weight="400" text-anchor="start">Sum-checks: 128.5 million equations become one random point</text>
+<path d="M150 154H722" stroke="#e5672a" stroke-width="2"/>
+<path d="M727 154l-10 -5.5v11z" fill="#e5672a"/>
+<text x="710" y="195" fill="#f3f7f6" font-size="15.5" font-weight="400" text-anchor="end">A random number after every message</text>
+<path d="M730 206H158" stroke="#14a89a" stroke-width="2"/>
+<path d="M153 206l10 -5.5v11z" fill="#14a89a"/>
+<text x="170" y="247" fill="#f3f7f6" font-size="15.5" font-weight="400" text-anchor="start">Openings of the weights and of the pass, at that point</text>
+<path d="M150 258H722" stroke="#e5672a" stroke-width="2"/>
+<path d="M727 258l-10 -5.5v11z" fill="#e5672a"/>
+</svg>
