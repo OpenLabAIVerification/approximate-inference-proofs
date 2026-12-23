@@ -2,8 +2,7 @@
 # tools/smoke.sh RELEASE WORK — the 1 + 1 smoke test of docs/BUILD.md, end to end: GPT-2 on the
 # one-token prompt [796], the one-token reply [198], proved and verified with the settings of
 # docs/PROTOCOL.md §0.4 (F_x = 47, the packed attention form, margin threshold T = 2^-23, the lean
-# prover reading the compact matrix files). Takes about 5 minutes and 12 GB of disk (the weight store is 7.4 GB);
-# peak memory about 8 GiB (theta-commit).
+# prover reading the compact matrix files). docs/BUILD.md section 5 has its time, disk and memory.
 #
 #   RELEASE  a directory with the GPT-2 release files of openai-community/gpt2 at revision
 #            607a30d783dfa663caf39e06633721c8d4cfcd7e (the converter checks all seven sha256s)

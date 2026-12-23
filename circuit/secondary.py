@@ -5,7 +5,7 @@ import numpy as np
 
 def build_secondary_model(r1cs):
     R_tensor = helper.make_tensor_value_info(
-        f"R", onnx.TensorProto.FLOAT, [r1cs.num_random_variables, 1]
+        "R", onnx.TensorProto.FLOAT, [r1cs.num_random_variables, 1]
     )
     secondary_nodes = []
     secondary_inputs = [R_tensor]

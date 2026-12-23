@@ -1,12 +1,11 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import OrderedDict, List, Tuple
-import onnx
 import math
 import numpy as np
 import nodes
 from onnx import ModelProto, mapping, helper
-from ir import LinearCombo, VarIdx, VarType, eval_lc, VirtualTensor
+from ir import LinearCombo, VarIdx, VarType, VirtualTensor
 import onnxruntime as ort
 from eval import evaluate_onnx_model, random_input, INFERENCE_TYPE, PRECISION_OPS
 from serializer import Serializer
@@ -209,7 +208,7 @@ class R1CS:
                 target_dtype
             )
         if self.num_random_variables > 0:
-            secondary_input_feed[f"R"] = R_tensor
+            secondary_input_feed["R"] = R_tensor
 
         index = 0
         for value in secondary_inputs:
@@ -252,7 +251,7 @@ class R1CS:
         return secondary_constraints
 
     def eval_primary_model(self, input_data=None):
-        if input_data == None:
+        if input_data is None:
             session = ort.InferenceSession(self.primary_model.SerializeToString())
             input_data = random_input(session, None)
         for name, arr in input_data.items():

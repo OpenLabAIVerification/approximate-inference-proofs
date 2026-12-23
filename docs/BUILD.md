@@ -38,12 +38,13 @@ All of it is user-level apart from the system packages.
 **System packages** (Ubuntu and Debian names):
 
 ```sh
-sudo apt-get install -y build-essential m4 curl ca-certificates
+sudo apt-get install -y build-essential m4 protobuf-compiler curl ca-certificates
 ```
 
 - `build-essential` (gcc, make) and `m4` build the GMP 6.3 and MPFR 4.2 that the Rust crate
   `gmp-mpfr-sys` bundles; no system GMP or MPFR is used. GMP is configured with `--enable-fat`, so
   it picks its CPU-specific routines at run time and runs on any x86-64 CPU.
+- `protobuf-compiler` gives `protoc`, which the build script of the crate `onnx-extractor` runs.
 - **GCC 15 or newer** (Ubuntu 25.10 and later, Debian 14) defaults to C23, which the bundled GMP's
   `configure` rejects ("could not find a working compiler"). Set `CC="gcc -std=gnu17"` when
   building; with an older GCC it changes nothing.
@@ -86,8 +87,8 @@ The binaries are in `target/release/` (or `$CARGO_TARGET_DIR/release/`): `ni-v2-
 build takes about 2 minutes on 16 cores (GMP and MPFR included) and downloads about 170 MB of
 crates.
 
-Crate tests: `cargo test --release --locked -p ni -p bitz -p gf128 -p transcript -p merkle -p ff
---no-fail-fast`. Tests that need a GPT-2 export skip without their environment variables. One
+Checks: `make check` runs the lints and the crate tests, as CI does (`Makefile` says which upstream
+tests it skips and why). Tests that need a GPT-2 export skip without their environment variables. One
 upstream test is ignored, `ff`'s `outer_eq::tests::test_eval_eq_at_range` (it fails on an assertion
 on its own buffer length, not on a CPU or build effect).
 
@@ -129,6 +130,9 @@ The conversion checks the seven sha256 digests before it reads anything.
 ```sh
 PYTHON=.venv/bin/python tools/smoke.sh gpt2 /path/to/a/new/directory
 ```
+
+`make smoke` does sections 2 (the Python packages, with uv), 3, 4 and this one, and writes under
+`target/`.
 
 `BIN=...` selects other binaries (default `target/release`), `CONVERTER=...` another conversion
 script. The script converts the release into the ONNX graph, commits the weights

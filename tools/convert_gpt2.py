@@ -113,7 +113,6 @@ def read_safetensors(path):
 
 
 def build(n, rel):
-    import onnx
     from onnx import TensorProto, helper, numpy_helper
 
     T = 2 * n
