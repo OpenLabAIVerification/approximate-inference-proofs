@@ -27,6 +27,8 @@ WORK="${2:?usage: tools/smoke.sh RELEASE WORK}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 BIN="${BIN:-${CARGO_TARGET_DIR:-$REPO/target}/release}"
 PYTHON="${PYTHON:-python3}"
+# Step 3 changes directory, so a path must be absolute. The link of a venv is kept, not resolved.
+case "$PYTHON" in */*) PYTHON="$(cd "$(dirname "$PYTHON")" && pwd)/$(basename "$PYTHON")" ;; esac
 CONVERTER="${CONVERTER:-$REPO/tools/convert_gpt2.py}"
 [ -n "${CONVERTER:-}" ] && [ -f "$CONVERTER" ] || { echo "smoke: no conversion script (set CONVERTER)" >&2; exit 2; }
 for b in theta-commit ni-v2-shape ni-v2-witness ni-prove ni-verify; do
