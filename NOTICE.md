@@ -15,6 +15,6 @@ Modifications by Antonio Peso Vilella, 2026, under the same MIT licence:
   (`circuit/v3/`), executor, prover, verifier and streaming tools;
 - performance changes in `ff`, `parse`, `model`, `spain` and `stream`;
 - the pinned GPT-2 conversion and the smoke test (`tools/`) and the documentation (`docs/`);
-- the removal of the paper's LP, physics and gadget examples and its reproduction harness.
-
-Third-party code: see `THIRD_PARTY_LICENSES.md`.
+- the removal of the paper's LP, physics and gadget examples and its reproduction harness;
+- the removal of the interactive prover and verifier (`protocol`, most of `spain`), of their
+  commitment (`dark`) and of the cost models (`eval-utils`).

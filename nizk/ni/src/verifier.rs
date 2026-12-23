@@ -8,11 +8,11 @@ use std::time::Instant;
 
 use ff::{FieldElem, FieldMont};
 use model::F128;
-use spain::executor::build_spain_executor;
 use spain::inputs::R1CSMatrices;
 use spain::prover::scale_factor;
 use spain::traits::{MatrixIntOps, R1CSInstance};
 use spain::verifier::smart_r1cs_eval;
+use spain::witness_gen::build_executor;
 use transcript::Transcript;
 
 use crate::blocks::{Block, check_exclusivity, eval_blocks, load_blocks};
@@ -37,7 +37,7 @@ pub struct Instance {
 
 pub fn load_instance(model_name: &str, data_dir: &Path, d_bits: u32) -> Result<Instance, String> {
     let (exec, metadata) =
-        build_spain_executor::<F128>(model_name.to_string(), data_dir.to_path_buf(), true);
+        build_executor::<F128>(model_name.to_string(), data_dir.to_path_buf(), true);
     let (mats, _) = exec.get_matrices(scale_factor::<F128>(d_bits as usize), None);
     let layout = Layout::new(&metadata, mats.a.height(), mats.a.width())?;
     let blocks = load_blocks(data_dir, model_name, &layout, d_bits)?;

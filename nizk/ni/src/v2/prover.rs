@@ -19,8 +19,8 @@ use ff::{FieldElem as Fe, FieldMont};
 use model::F128;
 use rayon::prelude::*;
 use rug::Integer;
-use spain::executor::{SpainExecutor, build_spain_executor};
 use spain::prover::{ProverState, scale_factor};
+use spain::witness_gen::{OnnxExecutor, build_executor};
 use transcript::{DOMAIN_V2, Transcript};
 
 use std::sync::Arc;
@@ -502,9 +502,9 @@ pub fn prove_export(model: &str, data_dir: &Path, cfg: &Config) -> Result<Output
 
     // The instance, as the verifier builds it.
     let t = Instant::now();
-    let (wit_exec, metadata) = build_spain_executor::<F128>(model.to_string(), data_dir.to_path_buf(), true);
+    let (wit_exec, metadata) = build_executor::<F128>(model.to_string(), data_dir.to_path_buf(), true);
     let scale: F128 = scale_factor::<F128>(g.f_c as usize);
-    let mut ps: ProverState<i128, F128, SpainExecutor<F128, i128>> = ProverState::new(wit_exec, scale, metadata.clone(), 1, false);
+    let mut ps: ProverState<i128, F128, OnnxExecutor<F128>> = ProverState::new(wit_exec, scale, metadata.clone(), 1);
     let mats = ps.r1cs_matrices_int.take().ok_or("no matrices")?;
     let public = load_public_layout(data_dir, model, metadata.num_public_values, &[])?;
     let class = read_class_file(&cfg.class_file, mats.a.height())?;

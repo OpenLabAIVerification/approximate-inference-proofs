@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use ff::{FieldElem, FieldMont, poly::int::MLE as IntMLE};
-use i256::{I256, I512, I1024};
+use i256::{I256, I512};
 use model::HighPrecision;
 use parse::{
     generalized::{HighPrecisionInt, InjectionInfo},
@@ -21,7 +21,6 @@ where
         scale_factor: P,
         randomness: Option<&Vec<T>>,
     ) -> (R1CSMatrices<T>, Option<InjectionInfo>);
-    fn get_meta(&self) -> Metadata;
     fn compute_commit_witness(&mut self, scale_factor: P, batch_size: usize) -> Matrix<T>;
     fn compute_full_witness(
         &mut self,
@@ -29,56 +28,6 @@ where
         random_values: Vec<P>,
         scale_factor: P,
     ) -> Matrix<T>;
-}
-
-pub trait ToI512 {
-    fn to_i512(self) -> I512;
-}
-
-pub trait ToI1024 {
-    fn to_i1024(self) -> I1024;
-}
-
-impl ToI512 for i64 {
-    fn to_i512(self) -> I512 {
-        I512::from(self)
-    }
-}
-
-impl ToI512 for i128 {
-    fn to_i512(self) -> I512 {
-        I512::from(self)
-    }
-}
-
-impl ToI1024 for i128 {
-    fn to_i1024(self) -> I1024 {
-        I1024::from(self)
-    }
-}
-
-impl ToI1024 for I256 {
-    fn to_i1024(self) -> I1024 {
-        I1024::from_str_radix(self.to_string().as_str(), 10).unwrap()
-    }
-}
-
-impl ToI1024 for I512 {
-    fn to_i1024(self) -> I1024 {
-        I1024::from_str_radix(self.to_string().as_str(), 10).unwrap()
-    }
-}
-
-impl ToI512 for I256 {
-    fn to_i512(self) -> I512 {
-        I512::from_str_radix(self.to_string().as_str(), 10).unwrap()
-    }
-}
-
-impl ToI512 for I512 {
-    fn to_i512(self) -> I512 {
-        self
-    }
 }
 
 pub trait MatrixIntOps {

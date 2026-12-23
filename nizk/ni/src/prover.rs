@@ -19,11 +19,11 @@ use iop::traits::SumCheckPoly;
 use model::F128;
 use parse::mat::Matrix;
 use rug::{Integer, Rational};
-use spain::executor::{SpainExecutor, build_spain_executor};
 use spain::inputs::R1CSMatrices;
 use spain::prover::{ProverState, scale_factor};
 use spain::traits::MatrixIntOps;
 use spain::verifier::smart_r1cs_eval;
+use spain::witness_gen::{OnnxExecutor, build_executor};
 use stream::bigvec::BigVec;
 use transcript::Transcript;
 
@@ -297,10 +297,10 @@ pub fn prove<P: ClaimPcs>(
     let t = Instant::now();
     let sp = span("load/1 matrices");
     let (wit_exec, metadata) =
-        build_spain_executor::<F128>(model_name.to_string(), data_dir.to_path_buf(), true);
+        build_executor::<F128>(model_name.to_string(), data_dir.to_path_buf(), true);
     let scale: F128 = scale_factor::<F128>(cfg.d_bits as usize);
-    let mut ps: ProverState<i128, F128, SpainExecutor<F128, i128>> =
-        ProverState::new(wit_exec, scale, metadata.clone(), 1, false);
+    let mut ps: ProverState<i128, F128, OnnxExecutor<F128>> =
+        ProverState::new(wit_exec, scale, metadata.clone(), 1);
     let mats: R1CSMatrices<i128> = ps.r1cs_matrices_int.take().ok_or("no matrices")?;
     let layout = Layout::new(&metadata, mats.a.height(), mats.a.width())?;
     drop(sp);

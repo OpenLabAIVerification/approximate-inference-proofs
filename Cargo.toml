@@ -2,6 +2,6 @@
 resolver = "2"
 
 members = [
-    "ff", "dark", "parse", "iop", "spain", "stream", "model", "eval-utils", "protocol",
+    "ff", "parse", "iop", "spain", "stream", "model",
     "nizk/gf128", "nizk/ntt", "nizk/merkle", "nizk/transcript", "nizk/bitz", "nizk/ni"
 ]

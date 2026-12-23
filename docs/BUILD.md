@@ -58,7 +58,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profil
 
 `rust-toolchain.toml` pins `nightly-2026-06-28` (rustc 1.98.0-nightly 13f1859f2 2026-06-27, cargo
 a335d47ff 2026-06-26), and rustup installs it on the first `cargo` command in the repository. It is
-a nightly because the `model` crate uses `f128` and `dark` uses `generic_const_exprs`.
+a nightly because the `model` crate uses `f128`.
 
 **Python 3.11** with the packages of `requirements.txt` (exact versions and hashes), for the
 compiler (`circuit/`) and the model conversion. The conversion refuses another Python minor

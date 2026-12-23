@@ -10,9 +10,9 @@ use std::time::Instant;
 use ff::{FieldElem as Fe, FieldMont};
 use model::F128;
 use rayon::prelude::*;
-use spain::executor::build_spain_executor;
 use spain::prover::scale_factor;
 use spain::traits::R1CSInstance;
+use spain::witness_gen::build_executor;
 use transcript::{DOMAIN_V2, Transcript};
 
 use super::budget;
@@ -42,7 +42,7 @@ pub fn refuse_v1_blocks(data_dir: &Path, model: &str) -> Result<(), String> {
 /// dummy weight oracle (docs/PROTOCOL.md §3.9): no witness is generated.
 pub fn load_instance(model: &str, data_dir: &Path, class_file: &Path, par: RunParams) -> Result<Instance, String> {
     refuse_v1_blocks(data_dir, model)?;
-    let (exec, metadata) = build_spain_executor::<F128>(model.to_string(), data_dir.to_path_buf(), true);
+    let (exec, metadata) = build_executor::<F128>(model.to_string(), data_dir.to_path_buf(), true);
     let (mats, _) = exec.get_matrices(scale_factor::<F128>(par.grids.f_c as usize), None);
     let public = load_public_layout(data_dir, model, metadata.num_public_values, &[])?;
     let class = read_class_file(class_file, mats.a.height())?;
