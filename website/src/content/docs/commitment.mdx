@@ -1,0 +1,53 @@
+---
+title: The commitment
+description: How the proof opens one value of a committed vector, with hashes and codes only.
+---
+
+import Bars from "../../components/Bars.astro";
+import circuit from "../../data/circuit.json";
+
+export const levels = circuit.openings.w.levels;
+export const names = { 9: "8 KiB", 12: "64 KiB", 15: "512 KiB", 19: "8 MiB", 23: "128 MiB", 27: "2 GiB" };
+export const folds = [levels[0][0] + levels[0][1], ...levels.map(([, k]) => k)];
+
+After the sum-checks, two claims are left: the value of the weights at one random point, and the value of the pass at another. Each is a weighted sum of a committed vector. **BitZ** proves such a claim, and **Ligerito** does the last part of it.
+
+## Commit to bits
+
+1. Every value is written in binary: 38 bits for a weight, 72 for a value of the pass. All the bits form one matrix.
+2. 128 bits at a time are packed into an element of the field GF(2<sup>128</sup>).
+3. The elements form a matrix. Each column is extended to four times its length with a Reed-Solomon code, so that two different columns differ in most places.
+4. The rows are the leaves of a Merkle tree. The root is the commitment.
+
+The weights go through this once per model, which takes about 8 s. Their root is the 32 bytes the verifier holds.
+
+Storing exact bits has a benefit: every committed value is within its range by construction. No range proof is needed.
+
+## Open in two halves
+
+**From a prime to bits.** The claim is modulo a prime, and the bits live in a field where $1 + 1 = 0$. The prover sends, for each column of the bit matrix, a sum of random weights over the rows whose bit is 1. The verifier combines these column sums and compares them with the claim. A grand product in GF(2<sup>128</sup>) then shows that the column sums belong to the committed bits: the sums move to the exponent, where adding becomes multiplying.
+
+**Fold, commit, repeat.** What remains is one claim on the packed vector. Ligerito folds the vector by a factor of 8 or 16, commits to the result, and asks for 148 random rows of the previous matrix to check that the fold was honest. It repeats until the vector is small enough to send whole.
+
+<Bars
+  title="Length of the vector after each fold"
+  items={folds.map((log, i) => ({
+    label: i === 0 ? "Committed" : i === folds.length - 1 ? "Sent whole" : `After fold ${i}`,
+    value: log,
+    text: `${names[log]}`,
+    note: `${(2 ** log).toLocaleString("en-GB")} elements`,
+  }))}
+>
+  The values of the pass at 64 + 64 tokens: from 2 GiB to 8 KiB in five folds. Bar lengths are logarithmic. At each of the
+  five levels, 148 random rows are opened.
+</Bars>
+
+## Why 148 rows
+
+A wrong fold disagrees with the committed matrix in at least 3/8 of the rows. One random row misses that with probability at most 5/8, and 148 of them with probability
+
+$$
+(5/8)^{148} < 2^{-100}.
+$$
+
+[§5](/approximate-inference-proofs/reference/protocol/#5-bitz-the-commitment-as-part-of-the-protocol) specifies both openings in full.

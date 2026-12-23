@@ -16,6 +16,7 @@ make check
 ## Before you open a pull request
 
 - `make check` passes. It runs the same checks as CI.
+- `make docs` passes, if you changed `docs/` or `website/`. It needs Node 24 and pnpm.
 - `make smoke` passes, if you changed the compiler, the executor, the prover or the verifier.
 - New behaviour has a test; a bug fix has a test that failed before it.
 - A change to the protocol or to a file format changes `docs/PROTOCOL.md` or `docs/FORMAT.md` too.

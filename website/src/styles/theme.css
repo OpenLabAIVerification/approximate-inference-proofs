@@ -1,0 +1,214 @@
+/* Two parties, two colours, on every page: the prover is orange, the verifier is teal. */
+:root {
+  --sl-font: "Schibsted Grotesk Variable";
+  --sl-font-mono: "Commit Mono";
+  --prover: #e5672a;
+  --prover-ink: #ff9a66;
+  --prover-wash: #2a1a12;
+  --verifier: #14a89a;
+  --verifier-ink: #4fd1c3;
+  --verifier-wash: #0f2624;
+  --neutral-mark: #6b7876;
+
+  --sl-color-white: #f3f7f6;
+  --sl-color-gray-1: #e2e9e7;
+  --sl-color-gray-2: #c0cac8;
+  --sl-color-gray-3: #93a09d;
+  --sl-color-gray-4: #55625f;
+  --sl-color-gray-5: #2b3533;
+  --sl-color-gray-6: #18201e;
+  --sl-color-black: #0e1413;
+  --sl-color-accent-low: #0f2f2c;
+  --sl-color-accent: #14a89a;
+  --sl-color-accent-high: #4fd1c3;
+  --sl-color-bg-nav: var(--sl-color-black);
+  --sl-color-bg-sidebar: var(--sl-color-black);
+
+  --sl-content-width: 46rem;
+  --sl-line-height: 1.65;
+  --sl-text-h1: 2.25rem;
+  --sl-text-h2: 1.625rem;
+  --sl-text-h3: 1.25rem;
+  --sl-text-h4: 1.0625rem;
+  accent-color: var(--verifier);
+  scrollbar-color: var(--sl-color-gray-4) transparent;
+}
+
+:root[data-theme="light"] {
+  --prover: #e8590c;
+  --prover-ink: #a83c00;
+  --prover-wash: #fff3ec;
+  --verifier: #008f83;
+  --verifier-ink: #00695f;
+  --verifier-wash: #e9f6f4;
+  --neutral-mark: #8a9694;
+
+  --sl-color-white: #101716;
+  --sl-color-gray-1: #1c2523;
+  --sl-color-gray-2: #33403d;
+  --sl-color-gray-3: #55625f;
+  --sl-color-gray-4: #84908d;
+  --sl-color-gray-5: #c3cbc9;
+  --sl-color-gray-6: #e6ebea;
+  --sl-color-gray-7: #f4f7f6;
+  --sl-color-black: #ffffff;
+  --sl-color-accent-low: #d5eeea;
+  --sl-color-accent: #006e64;
+  --sl-color-accent-high: #00524b;
+}
+
+::selection {
+  background: var(--verifier);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--verifier);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+
+.site-title {
+  color: var(--sl-color-white);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+@media (max-width: 50rem) {
+  .site-title {
+    gap: 0.5rem;
+    font-size: 0.9rem;
+  }
+}
+
+/* Browsers set list numbers in tabular figures, which this font spaces too widely. */
+li::marker {
+  font-variant-numeric: normal;
+}
+
+.sl-markdown-content :is(h2) {
+  margin-top: 3rem;
+}
+
+.sl-markdown-content :is(p, li):not(.not-content *) {
+  max-width: 70ch;
+  text-wrap: pretty;
+}
+
+.sl-markdown-content a {
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+
+/* Exponents must not push the lines apart. */
+sup {
+  font-size: 0.72em;
+  line-height: 0;
+}
+
+.starlight-aside {
+  border: 1px solid var(--sl-color-asides-border);
+  border-radius: 8px;
+}
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25rem;
+}
+
+.katex {
+  font-size: 1.08em;
+}
+
+/* The landing page has room for two columns. */
+[data-has-hero] {
+  --sl-content-width: 68rem;
+}
+
+/* Figures */
+.fig {
+  margin-block: 2rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.fig figcaption {
+  margin-top: 1rem;
+  max-width: 70ch;
+  color: var(--sl-color-gray-3);
+  font-size: 0.875rem;
+}
+
+.fig figcaption a {
+  color: var(--sl-color-text-accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.key {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-inline-end: 0.4rem;
+  border-radius: 2px;
+  background: var(--mark, var(--neutral-mark));
+}
+
+.is-prover {
+  --mark: var(--prover);
+  --ink: var(--prover-ink);
+}
+
+.is-verifier {
+  --mark: var(--verifier);
+  --ink: var(--verifier-ink);
+}
+
+.button {
+  display: inline-block;
+  padding: 0.5rem 0.95rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sl-color-white);
+  font: inherit;
+  font-weight: 550;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--sl-color-white);
+}
+
+.button[aria-pressed="true"],
+.button.solid {
+  border-color: var(--sl-color-white);
+  background: var(--sl-color-white);
+  color: var(--sl-color-black);
+}
+
+.says {
+  display: grid;
+  gap: 1rem 3.5rem;
+}
+
+@media (min-width: 50rem) {
+  .says {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .says > div {
+    margin: 0 !important;
+  }
+}

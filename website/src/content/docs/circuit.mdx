@@ -1,0 +1,66 @@
+---
+title: From GPT-2 to equations
+description: How a forward pass becomes rows of constraints, and where the rows go.
+---
+
+import Bars from "../../components/Bars.astro";
+import circuit from "../../data/circuit.json";
+
+export const rows = circuit.rows;
+export const total = Object.values(rows).reduce((a, b) => a + b, 0);
+export const bar = (label, note, value) => ({
+  label,
+  note,
+  value,
+  text: `${(value / 1e6).toFixed(1)} M (${((100 * value) / total).toFixed(1)}%)`,
+});
+
+The prover's values, the weights and a few public constants form one long vector $z$. Every step of the pass is a row that multiplies two linear combinations of $z$ and compares the result with a third:
+
+$$
+(Az)_r \cdot (Bz)_r \approx (Cz)_r .
+$$
+
+## Two kinds of row
+
+- **Approximate rows** may be off by a little. The proof bounds the total: the squares of all their errors add up to at most $\varepsilon^2$. This avoids proving the rounding of every fixed-point operation.
+- **Exact rows** must hold exactly. They carry the logic that has no tolerance, such as picking a maximum or comparing two logits.
+
+## Matrix products are cheap
+
+GPT-2 is mostly matrix products. Over 64 + 64 tokens they take 18.8 billion multiplications, but the proof does not check them one by one. For $Y = XW$:
+
+1. The factors $X$ and $W$ are committed. The product $Y$ is not: it is never stored in the commitment, and never sent.
+2. One sum-check covers all 339 products of the pass together.
+3. The circuit has one row per output: the rounding of $Y$ to the fixed-point grid.
+
+<Bars
+  title="Rows of the circuit by kind of step"
+  items={[
+    bar("GELU", "error function, division, product", rows.gelu),
+    bar("Matrix products", "one rounding per output", rows.matrix_products),
+    bar("Softmax", "exponential, maximum, division", rows.softmax),
+    bar("LayerNorm", "mean, variance, square root", rows.layernorm),
+    bar("Margin", "reply token against 50,257 logits", rows.margin),
+  ]}
+>
+  Rows for 64 prompt tokens and 64 reply tokens: {(total / 1e6).toFixed(1)} million in all. Counted from the generated
+  instance. Two thirds of the circuit is one activation function.
+</Bars>
+
+## The matrices are never written out
+
+The three matrices repeat the same pattern for each token, head and feature. The generator describes the pattern once: 98 **templates** stand for every row of the non-linear steps, in 0.65 MB. At 1,024 tokens the same matrices, written entry by entry, would take 45.7&nbsp;GB (projected).
+
+The verifier evaluates each template by a closed formula, and never expands it. [§3.12](/approximate-inference-proofs/reference/protocol/#312-templates) and [§4.7.5](/approximate-inference-proofs/reference/protocol/#475-templates) have the formulas.
+
+## Four kinds of value
+
+| Values of $z$ | Committed | Known to the verifier |
+|---|---|---|
+| Weights | once per model | no |
+| Values of the pass | once per proof | no |
+| Matrix products | no | no: only through their factors |
+| Constants, token ids | no | yes |
+
+Values of the pass are 72-bit fixed-point numbers with 47 fractional bits. Weights are 38-bit numbers with 32 fractional bits.

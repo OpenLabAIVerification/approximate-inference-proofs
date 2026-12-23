@@ -1,0 +1,79 @@
+---
+// Horizontal bars on one linear axis from zero, each labelled with its value.
+interface Item {
+  label: string;
+  value: number;
+  text: string;
+  note?: string;
+  party?: "prover" | "verifier";
+}
+interface Props {
+  items: Item[];
+  max?: number;
+  title: string;
+}
+const { items, title, max = Math.max(...items.map((i) => i.value)) } = Astro.props;
+---
+
+<figure class="fig not-content">
+  <dl aria-label={title}>
+    {
+      items.map(({ label, value, text, note, party }) => (
+        <div class:list={["row", party && `is-${party}`]}>
+          <dt>
+            {label}
+            {note && <span>{note}</span>}
+          </dt>
+          <dd>
+            <i style={`width: calc((100% - 7.5rem) * ${value / max})`} />
+            {text}
+          </dd>
+        </div>
+      ))
+    }
+  </dl>
+  <figcaption><slot /></figcaption>
+</figure>
+
+<style>
+  dl,
+  dd {
+    margin: 0;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(8rem, 13rem) 1fr;
+    gap: 0.25rem 1rem;
+    align-items: center;
+    padding-block: 0.4rem;
+  }
+  dt {
+    color: var(--sl-color-white);
+    font-weight: 550;
+  }
+  dt span {
+    display: block;
+    color: var(--sl-color-gray-3);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+  dd {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    border-inline-start: 1px solid var(--sl-color-gray-4);
+    color: var(--sl-color-white);
+    white-space: nowrap;
+  }
+  i {
+    min-width: 2px;
+    height: 1.25rem;
+    border-radius: 0 4px 4px 0;
+    background: var(--mark, var(--neutral-mark));
+  }
+  @media (max-width: 36rem) {
+    .row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

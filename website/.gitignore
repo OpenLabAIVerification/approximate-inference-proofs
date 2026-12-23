@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.astro/
+# Copied from docs/ by scripts/sync-docs.mjs at every build.
+src/content/docs/reference/
+public/protocol_rom.pdf

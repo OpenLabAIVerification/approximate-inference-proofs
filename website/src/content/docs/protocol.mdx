@@ -1,0 +1,28 @@
+---
+title: The protocol, step by step
+description: What the prover sends, what the verifier checks and what is drawn at random, in seven steps.
+---
+
+import Phases from "../../components/Phases.astro";
+
+The prover claims that 128.5 million equations hold. The verifier will not look at them. Instead, each step swaps the current claim for a smaller one, using randomness the prover could not predict. If the first claim was false, the later ones are false too, except with tiny probability.
+
+<Phases />
+
+Sizes are for 64 prompt tokens and 64 reply tokens.
+
+## Nobody has to be online
+
+The steps above read like a conversation, but the proof is one file. Each random value is a SHA-256 hash of everything sent before it, so the prover can compute it alone, and the verifier recomputes it. This is the Fiat-Shamir transform. Changing any earlier byte changes every later challenge.
+
+In two places the prover must also find a number whose hash has a few zero bits in a fixed place. This **grinding** makes it more expensive to try many first messages. At this size it is one bit for the weights and two for the pass.
+
+## Why a random prime
+
+The rows are equations between rational numbers, but the checks run modulo a prime $q$. The prover commits to its values and to the total error before $q$ is drawn. A false equation could still hold modulo $q$ only if $q$ divides one fixed nonzero integer, and a random 128-bit prime does so with probability below $2^{-117}$.
+
+## Where to go next
+
+- [Sum-check](/approximate-inference-proofs/sum-check/) is the tool behind steps 3 to 6. Try it, and try to cheat.
+- [The commitment](/approximate-inference-proofs/commitment/) is step 7.
+- [§4](/approximate-inference-proofs/reference/protocol/#4-π_ior-v2) and [§6.6](/approximate-inference-proofs/reference/protocol/#66-the-transcript-in-order) of the specification give every message in order.

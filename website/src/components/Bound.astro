@@ -1,0 +1,85 @@
+---
+---
+
+<figure class="fig not-content">
+  <soundness-bound>
+    <label for="queries">Hash queries the prover makes</label>
+    <input id="queries" type="range" min="20" max="100" value="64" step="1" />
+    <dl>
+      <div><dt>Queries</dt><dd data-queries>2<sup>64</sup></dd></div>
+      <div><dt>Time at 10<sup>18</sup> hashes per second</dt><dd data-time>18 seconds</dd></div>
+      <div><dt>Chance of a false proof, at most</dt><dd data-bound>2<sup>−36</sup></dd></div>
+    </dl>
+  </soundness-bound>
+  <figcaption>
+    The bound of <a href="/approximate-inference-proofs/reference/protocol/#21-the-bound">§2.1</a>, with at most 2,048
+    rounds. The hash rate only gives a sense of scale.
+  </figcaption>
+</figure>
+
+<script>
+  import { bound } from "../lib/bound.mjs";
+
+  const UNITS: [string, number][] = [
+    ["years", 31_557_600],
+    ["days", 86_400],
+    ["hours", 3_600],
+    ["seconds", 1],
+  ];
+
+  function duration(seconds: number) {
+    if (seconds < 1) return "under a second";
+    const [unit, size] = UNITS.find(([, size]) => seconds >= 2 * size) ?? UNITS[3];
+    return `${(seconds / size).toLocaleString("en-GB", { maximumSignificantDigits: 2 })} ${unit}`;
+  }
+
+  class SoundnessBound extends HTMLElement {
+    connectedCallback() {
+      const input = this.querySelector("input")!;
+      const show = () => {
+        const log = Number(input.value);
+        const result = Math.min(0, bound(log)).toFixed(0).replace("-", "−");
+        this.querySelector("[data-queries]")!.innerHTML = `2<sup>${log}</sup>`;
+        this.querySelector("[data-time]")!.textContent = duration(2 ** log / 1e18);
+        this.querySelector("[data-bound]")!.innerHTML = result === "0" || result === "−0" ? "1: no guarantee" : `2<sup>${result}</sup>`;
+        input.setAttribute("aria-valuetext", `2 to the ${log}`);
+      };
+      input.addEventListener("input", show);
+      show();
+    }
+  }
+  customElements.define("soundness-bound", SoundnessBound);
+</script>
+
+<style>
+  soundness-bound {
+    display: block;
+    padding-block: 1.25rem;
+    border-block: 1px solid var(--sl-color-gray-5);
+  }
+  label {
+    color: var(--sl-color-white);
+    font-weight: 600;
+  }
+  input {
+    display: block;
+    width: 100%;
+    margin-block: 0.75rem 1.25rem;
+  }
+  dl {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+  }
+  dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  dd {
+    margin: 0;
+    color: var(--sl-color-white);
+    font-weight: 650;
+    text-align: right;
+  }
+</style>

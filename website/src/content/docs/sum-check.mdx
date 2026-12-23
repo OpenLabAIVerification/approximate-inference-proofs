@@ -1,0 +1,30 @@
+---
+title: Sum-check
+description: The protocol that checks a huge sum by looking at one random point. Run it, and try to cheat.
+---
+
+import SumCheck from "../../components/SumCheck.astro";
+
+The prover claims the sum of $2^n$ values. The verifier wants to check it without adding them up.
+
+In each round, the prover folds the table in half. It sends a short polynomial $h$, where $h(0)$ is the sum of the values at even positions and $h(1)$ the sum at odd ones. The verifier checks that $h(0) + h(1)$ is the current claim, draws a random $r$, and takes $h(r)$ as the new claim. After $n$ rounds one value is left.
+
+<SumCheck />
+
+## Why it works
+
+If the claimed sum is wrong, then so is $h$, or the first check fails. Two different polynomials of degree $d$ agree at no more than $d$ points, so a random $r$ from a field of size $q$ keeps the claim wrong except with probability $d/q$. After $n$ rounds, the prover has escaped with probability at most $nd/q$.
+
+| | Toy above | First sum-check of the proof, 64 + 64 tokens |
+|---|---|---|
+| Values | 8 | 2<sup>27</sup> rows |
+| Rounds | 3 | 27 |
+| Degree | 1 | 4 |
+| Field size | 101 | about 2<sup>128</sup> |
+| Chance to escape in one round, at most | 1 in 101 | 2<sup>−125</sup> |
+
+## What it needs
+
+The last value must come from somewhere the prover cannot change. In the toy, the verifier computes it. In the proof, the last claims are about the committed weights and the committed pass, and the [commitment](/approximate-inference-proofs/commitment/) opens them.
+
+The proof uses the same tool many times: twice for the rows and columns of the constraints, once for the matrix products, twice to batch claims, and inside each opening. [§0.2](/approximate-inference-proofs/reference/protocol/#02-indices-multilinear-extensions-sum-checks) fixes the conventions.

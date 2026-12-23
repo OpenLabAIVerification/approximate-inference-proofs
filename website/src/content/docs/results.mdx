@@ -1,0 +1,105 @@
+---
+title: Results
+description: Time, memory and proof size, measured up to 64 + 64 tokens and projected above.
+---
+
+import Bars from "../../components/Bars.astro";
+import circuit from "../../data/circuit.json";
+import results from "../../data/results.json";
+
+export const run = results.runs[1];
+export const parts = circuit.proof_bytes_computed;
+export const total = Object.values(parts).reduce((a, b) => a + b, 0);
+export const part = (label, note, value) => ({
+  label,
+  note,
+  value,
+  text: `${Math.round(value / 1000)} kB (${((100 * value) / total).toFixed(1)}%)`,
+});
+
+All measurements are one run each, on one x86-64 machine with 16 CPUs and no GPU, with the parameter set F47. 64 + 64 means 64 prompt tokens and 64 reply tokens.
+
+## Measured
+
+<Bars
+  title="Time of each step at 64 + 64 tokens"
+  items={[
+    { label: "Generator", note: "writes the instance", value: run.steps.generator, text: "30 s" },
+    { label: "Executor", note: "runs GPT-2", value: run.steps.executor, text: "65 s", party: "prover" },
+    { label: "Prover", note: "writes the proof", value: run.steps.prover, text: "112 s", party: "prover" },
+    { label: "Verifier", note: "checks the proof", value: run.steps.verifier, text: "1.6 s", party: "verifier" },
+  ]}
+>
+  64 + 64 tokens, with the margin threshold T = 2<sup>−12</sup>. The verifier needs its own instance, and does not take the prover's.
+</Bars>
+
+| Step | 32 + 32 | 64 + 64 |
+|---|---|---|
+| Generator | 32 s | 30 s, 7.8 GiB |
+| Executor | 28.9 s | 65 s, 3.9 GiB |
+| Prover | 59.8 s, 8.9 GiB | **112 s, 15.6 GiB** |
+| Verifier | 0.92 s, 0.16 GiB | **1.6 s, 0.30 GiB** |
+| Proof | 1,250,835 B | **1,299,627 B** |
+
+Committing to the weights takes about 8 s, once per model. Memory is the largest resident set of the process.
+
+Twice the tokens take about twice the time to prove, and 4% more proof.
+
+## What is in the proof
+
+<Bars
+  title="Bytes of the proof by part, 64 + 64 tokens"
+  items={[
+    part("Column sums", "first half of the openings", parts.column_sums),
+    part("Merkle paths", "hashes", parts.merkle_paths),
+    part("Opened rows", "field elements", parts.opened_rows),
+    part("Sum-checks in the openings", null, parts.sumchecks),
+    part("Folding messages", null, parts.folding),
+    part("Constraints and products", "everything about GPT-2", parts.constraints),
+  ]}
+>
+  Computed from the file format for 64 + 64 tokens, with the expected number of distinct rows. The total is 0.6% above the
+  measured proof.
+</Bars>
+
+Almost all of the proof opens the two commitments. The part that is about GPT-2 itself is 19 kB.
+
+## With the compiler
+
+There are two ways to make an instance. The **generator**, used above, describes the constraints by templates. The **compiler** starts from the ONNX graph and writes the matrices out entry by entry. They give two different statements of the same computation, so a proof for one is refused for the other.
+
+Measured with the compiler at 32 + 32 tokens:
+
+| Step | Memory | Time |
+|---|---|---|
+| Compile, once per size | 9.4 GiB | about 21 min |
+| Executor | 3.8 GiB | about 30 s |
+| Prover | 9.3 to 10.2 GiB | 56 to 59 s |
+| Verifier | 0.27 to 0.34 GiB | about 2 s |
+
+The proof is 1,251,095 B, with a statement of 564 B. At 64 + 64 tokens only the prover was measured: 126 s, 15.5 GiB.
+
+## Projected, not run
+
+Nothing above 64 + 64 tokens has run end to end. For 512 + 512 tokens with the compiler, models fitted to the smaller sizes give:
+
+| Step | Memory | Time | Disk |
+|---|---|---|---|
+| Compile, once per size | 46 to 68 GiB | 10 to 12 h | 168 GB, deleted afterwards |
+| Executor | 33 to 35 GiB | not projected | |
+| Prover | 94 to 102 GiB | 825 to 1,105 s, with a 3 GB/s disk | reads about 230 GB, writes about 103 GB |
+| Verifier | about 2.7 GiB | 39 to 44 s | reads 45.7 GB |
+
+The proof would be 1.5 to 1.8 MB.
+
+The generator replaces the compile step and the matrix files. It has made the 512 + 512 instance in 27 s with 9.0 GB of memory (measured). The prover's work on the matrices is then projected at about 190 s, against 305 s from the compiler's files. No such instance has been executed, proved or verified.
+
+## Not measured yet
+
+- Proof size and disk use at 1,024 tokens.
+- Memory as a container counts it, with the page cache. The figures here are resident sets, and the two can differ widely.
+- Time and memory of the stricter parameter set F63 (error at most 2<sup>−40</sup>). Its proofs were accepted up to 32 + 32 tokens.
+
+## The same bytes everywhere
+
+A proof does not depend on the build or the number of threads. Five builds, from plain x86-64 to AVX-512, each proved the same three instances: the bytes were identical, and each build's verifier accepted every proof. [Build and platforms](/approximate-inference-proofs/reference/build/#7-what-was-checked) has the list.
