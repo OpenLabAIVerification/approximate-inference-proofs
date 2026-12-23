@@ -28,6 +28,16 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # New versions of these can need changes in our code: update them by hand. Security updates still come.
+    ignore:
+      - dependency-name: onnx-extractor
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: rand
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: tract-onnx
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+    # The hash and the exact arithmetic of the proofs come one by one, each in its own pull request.
     groups:
       rust:
         patterns: ["*"]
+        exclude-patterns: ["i256", "rug", "sha2"]
