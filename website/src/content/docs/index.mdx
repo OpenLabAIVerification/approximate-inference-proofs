@@ -40,7 +40,7 @@ export const run = results.runs[1];
 **It says**
 
 - There is a forward pass of GPT-2 small over the prompt and the reply, with the committed weights.
-- Exact steps of that pass hold exactly. Approximate steps (GELU, softmax, LayerNorm) are accurate within 2<sup>−24</sup>, all of them together.
+- Exact steps of that pass hold exactly. Approximate steps (GELU, softmax, LayerNorm and the rounding of each matrix product) are accurate within 2<sup>−24</sup>, all of them together.
 - Each token of the reply is the single most likely token in that pass.
 
 </div>
@@ -68,10 +68,11 @@ On x86-64 Linux, with the packages of the [quickstart](/approximate-inference-pr
 ```sh
 git clone https://github.com/OpenLabAIVerification/approximate-inference-proofs.git
 cd approximate-inference-proofs
+export CC="gcc -std=gnu17"  # needed with GCC 15 or newer, no effect with an older one
 make smoke
 ```
 
-This proves a one-token reply and verifies the proof. The proof's bytes are the same on every machine, so the script compares them with the recorded digest.
+This proves a one-token reply and verifies the proof. The proof's bytes are the same on every x86-64 machine, so the script compares them with the recorded digest.
 
 ## Read further
 

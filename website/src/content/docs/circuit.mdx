@@ -28,7 +28,7 @@ $$
 
 ## Matrix products are cheap
 
-GPT-2 is mostly matrix products. Over 64 + 64 tokens they take 18.8 billion multiplications, but the proof does not check them one by one. For $Y = XW$:
+GPT-2 is mostly matrix products. Over 64 + 64 tokens they take 13.6 billion multiplications, but the proof does not check them one by one. For $Y = XW$:
 
 1. The factors $X$ and $W$ are committed. The product $Y$ is not: it is never stored in the commitment, and never sent.
 2. One sum-check covers all 339 products of the pass together.
