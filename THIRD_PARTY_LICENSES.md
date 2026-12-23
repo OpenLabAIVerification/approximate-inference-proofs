@@ -8,7 +8,7 @@ arkworks-rs/algebra
 
 Files:
 - `dark/src/arith.rs`
-- Portions of `code/dark/src/bigrsa.rs`
+- Portions of `dark/src/bigrsa.rs`
 
 Upstream repository:
 - <https://github.com/arkworks-rs/algebra>
