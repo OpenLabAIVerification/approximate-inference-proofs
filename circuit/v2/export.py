@@ -20,7 +20,6 @@ import array
 import json
 import os
 import re
-import shutil
 import time
 from collections import Counter
 from fractions import Fraction
@@ -545,7 +544,6 @@ def export(r1cs, cfg, input_values, timings):
     is_a6 = np.zeros(m_ex_all, dtype=bool)
     is_a6[a6] = True
     shift = np.cumsum(is_a6) - is_a6  # a6 rows before each exact ordinal
-    col_max = {}
     mats = {}
     for cls in (range(2) if not lean else ()):
         for mi, lab in enumerate("ABC"):

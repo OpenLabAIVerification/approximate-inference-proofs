@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below, and cite Spain, from which it is adapted."
+title: "GPT-2 greedy decoding, proved"
+abstract: >-
+  A non-interactive proof that a reply is GPT-2's greedy reply to a prompt, under committed weights.
+  The system is adapted from Spain, with a new back end over the BitZ polynomial commitment, compiled
+  with Fiat-Shamir. Research code, not audited.
+type: software
+authors:
+  - family-names: "Peso Vilella"
+    given-names: "Antonio"
+repository-code: "https://github.com/OpenLabAIVerification/approximate-inference-proofs"
+license: MIT
+keywords:
+  - verifiable-inference
+  - verifiable-computation
+  - gpt-2
+references:
+  - type: conference-paper
+    title: "Spain: Succinct proofs for numerical computations"
+    authors:
+      - {family-names: "DeStefano", given-names: "Zachary"}
+      - {family-names: "Golub", given-names: "Noah"}
+      - {family-names: "Huang", given-names: "Zile"}
+      - {family-names: "Zhang", given-names: "Julius"}
+      - {family-names: "Frank", given-names: "Sam"}
+      - {family-names: "Walfish", given-names: "Michael"}
+    collection-title: "20th USENIX Symposium on Operating Systems Design and Implementation (OSDI '26)"
+    year: 2026
+    url: "https://github.com/nomaxg/spain"

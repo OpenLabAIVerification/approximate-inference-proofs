@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security or soundness vulnerability
+    url: https://github.com/OpenLabAIVerification/approximate-inference-proofs/security/advisories/new
+    about: Report a verifier that accepts a false statement, or any other vulnerability, privately and not in a public issue.

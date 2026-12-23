@@ -3,5 +3,5 @@
 # `generic_const_exprs`. rustup installs it on the first cargo command (docs/BUILD.md).
 [toolchain]
 channel = "nightly-2026-06-28"
-components = ["rustc", "cargo", "rust-std"]
+components = ["rustc", "cargo", "rust-std", "clippy"]
 profile = "minimal"

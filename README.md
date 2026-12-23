@@ -1,11 +1,56 @@
 # GPT-2 greedy decoding, proved
 
-This repository proves that a reply is GPT-2's greedy reply to a prompt, under committed weights.
-The proof is non-interactive. The system is adapted from Spain (DeStefano et al., OSDI'26,
-https://github.com/nomaxg/spain): Spain's ONNX-to-R1CS front end, with corrections, and a new
-back end. The back end is a proof system over the BitZ polynomial commitment (Merkle trees and a
-Ligerito opening, no trusted setup), compiled with Fiat–Shamir. `docs/PROTOCOL.md` specifies it;
-`NOTICE.md` says what was changed. Research code: not audited.
+**A non-interactive proof that a reply is GPT-2's greedy reply to a prompt, under committed weights.**
+
+[![CI](https://img.shields.io/github/actions/workflow/status/OpenLabAIVerification/approximate-inference-proofs/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white)](https://github.com/OpenLabAIVerification/approximate-inference-proofs/actions/workflows/ci.yml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-0B0B0B?style=for-the-badge)](LICENSE)
+[![Rust nightly 2026-06-28](https://img.shields.io/badge/rust-nightly%202026--06--28-000000?style=for-the-badge&logo=rust&logoColor=white)](rust-toolchain.toml)
+[![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)](requirements.txt)
+[![Platform: Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-1B3BFF?style=for-the-badge&logo=linux&logoColor=white)](docs/BUILD.md)
+
+[What is proved](#what-is-proved) · [Quickstart](#quickstart) · [Build](#build) · [Resources](#resources) · [Not yet measured](#not-yet-measured) · [Protocol](docs/PROTOCOL.md) · [Citation](#citation)
+
+Someone who holds only a commitment to a model's weights can check that a reply is the one the
+committed model gives, without running the model or reading its weights. The system is adapted from
+Spain (DeStefano et al., OSDI'26, https://github.com/nomaxg/spain): Spain's ONNX-to-R1CS front end,
+with corrections, and a new back end. The back end is a proof system over the BitZ polynomial
+commitment (Merkle trees and a Ligerito opening, no trusted setup), compiled with Fiat-Shamir.
+`docs/PROTOCOL.md` specifies it; `NOTICE.md` says what was changed.
+
+> [!IMPORTANT]
+> Research code, not audited. The proof is about a committed forward pass, accurate within a stated
+> error: it does not show that the reply equals floating-point GPT-2's, and it is not zero-knowledge.
+> The soundness proofs are not yet published. See [what it does not say](#what-is-proved).
+
+| 64 prompt tokens + 64 reply tokens | time | peak memory |
+|---|---|---|
+| prover | 112 s | 15.6 GiB |
+| verifier | 1.6 s | 0.30 GiB |
+| proof | 1,299,627 B | |
+
+One run on one x86-64 machine with 16 CPUs and no GPU, at `T = 2^−12`. This is the largest size
+proved and verified so far; [Resources](#resources) has the conditions and the other sizes.
+
+## Quickstart
+
+On x86-64 Linux, with [rustup](https://rustup.rs), [uv](https://docs.astral.sh/uv/) and
+`sudo apt-get install -y build-essential m4 protobuf-compiler curl`:
+
+```sh
+git clone https://github.com/OpenLabAIVerification/approximate-inference-proofs.git
+cd approximate-inference-proofs
+make smoke
+```
+
+This downloads GPT-2 (551 MB), builds the tools, proves a one-token reply to a one-token prompt and
+verifies the proof. It writes about 9 GB under `target/` and peaks at about 9 GB of memory. The proof
+is the same on every x86-64 machine, so the last line is `SMOKE PASSED` only if its md5 is the recorded one:
+
+```text
+verify    accept (exit 0)
+proof.bin md5 b9e442d40fc073fdca615abdb3cd5546 (expected b9e442d40fc073fdca615abdb3cd5546), ...
+SMOKE PASSED
+```
 
 ## What is proved
 
@@ -47,7 +92,7 @@ Here `κ* ≤ 2^−100` is the largest round error after grinding, `Q_st ≤ Q` 
 that can move a transcript, `t*` is the number of rounds with a non-trivial challenge, `h_θ` comes
 from the weight commitment's Merkle tree and `N_V` is the number of hash calls of one verification.
 The bound is proved in the random-oracle model with one recorded
-deviation: challenge primes are accepted by the Baillie–PSW test, which is not proved correct for
+deviation: challenge primes are accepted by the Baillie-PSW test, which is not proved correct for
 128-bit numbers. There is no trusted setup and no algebraic hardness assumption. The proof is not
 zero-knowledge. The proofs of the soundness statements are not yet published; they are available
 from the protocol's authors.
@@ -58,7 +103,8 @@ Linux x86-64. `docs/BUILD.md` has the details and what was checked.
 - **Rust:** `rust-toolchain.toml` pins `nightly-2026-06-28` (rustc 1.98.0-nightly 13f1859f2
   2026-06-27); rustup installs it on the first `cargo` command. Nightly because of `f128` and
   `generic_const_exprs`.
-- **C toolchain:** `build-essential` and `m4` (the bundled GMP and MPFR are built from source).
+- **C toolchain:** `build-essential` and `m4` (the bundled GMP and MPFR are built from source), and
+  `protobuf-compiler` (`protoc`, for the crate that reads ONNX files).
   With GCC 15 or newer set `CC="gcc -std=gnu17"`.
 - **Python 3.11** with `requirements.txt` (hash-pinned): `pip install --require-hashes -r
   requirements.txt`. The conversion refuses other versions of numpy, onnx and protobuf.
@@ -127,16 +173,16 @@ The weight commitment (`theta-commit`) is made once per model: about 8 s, under 
 |---|---|---|
 | compile (one-time per shape) | 9.4 GiB | about 21 min |
 | executor | 3.8 GiB | about 30 s |
-| prover | 9.3–10.2 GiB | about 56–59 s |
-| verifier | 0.27–0.34 GiB | about 2 s |
-| proof size | — | 1,251,095 B, plus a 564 B statement |
+| prover | 9.3 to 10.2 GiB | about 56 to 59 s |
+| verifier | 0.27 to 0.34 GiB | about 2 s |
+| proof size | | 1,251,095 B, plus a 564 B statement |
 
 With the compiler, only the prover was measured at 64 + 64: 15.5 GiB, 126 s.
 
 ### Projected for 512 + 512 (1,024 positions)
 
 **With the generator,** the instance for this size has been made: 27 s and 9.0 GB of memory
-(measured). It replaces the 10–12 h compile and the 45.7 GB of matrix files below. The prover's work
+(measured). It replaces the 10 to 12 h compile and the 45.7 GB of matrix files below. The prover's work
 on the matrices is projected at about 190 s, against about 305 s from the compact files, and it reads
 no matrix file. No such instance has been executed, proved or verified.
 
@@ -144,11 +190,11 @@ no matrix file. No such instance has been executed, proved or verified.
 
 | step | peak memory | time | notes |
 |---|---|---|---|
-| compile (one-time per shape) | 46–68 GiB | about 10–12 h | writes a 168 GB stage directory, deleted after the compile |
-| executor | 33–35 GiB | — | |
-| prover | 94–102 GiB | about 825–1,105 s | at 3 GB/s disk; reads about 230 GB of matrix files per proof; a disk store of about 103 GB per proof |
-| verifier | about 2.7 GiB | about 39–44 s | reads the 45.7 GB of compact matrix files once per proof |
-| proof size | — | about 1.5–1.8 MB | |
+| compile (one-time per shape) | 46 to 68 GiB | about 10 to 12 h | writes a 168 GB stage directory, deleted after the compile |
+| executor | 33 to 35 GiB | not projected | |
+| prover | 94 to 102 GiB | about 825 to 1,105 s | at 3 GB/s disk; reads about 230 GB of matrix files per proof; a disk store of about 103 GB per proof |
+| verifier | about 2.7 GiB | about 39 to 44 s | reads the 45.7 GB of compact matrix files once per proof |
+| proof size | | about 1.5 to 1.8 MB | |
 
 ## Not yet measured
 
@@ -160,6 +206,28 @@ no matrix file. No such instance has been executed, proved or verified.
   measured; the prover and verifier read large files, so the two can differ widely.
 - The parameter set F63 (`ε = 2^−40`). Its proofs were accepted at sizes up to
   32 + 32, but its time and memory were not measured.
+
+## Repository layout
+
+| path | what |
+|---|---|
+| `nizk/` | the proof system: field, codes, Merkle trees, transcript, BitZ (`bitz`), and the executor, prover and verifier (`ni`) |
+| `circuit/` | the front end, in Python: ONNX to constraints. `v2/` is the compiler, `v3/` the generator, the rest is Spain's |
+| `model/`, `parse/`, `stream/`, `ff/` | Spain's ONNX executor, matrix files and field arithmetic, with changes |
+| `spain/`, `dark/`, `iop/`, `protocol/`, `eval-utils/` | Spain's interactive proof system. `nizk/ni` reuses its witness and sum-check code, not its commitment (`dark/`) |
+| `tools/` | the pinned GPT-2 conversion and the smoke test |
+| `docs/` | [PROTOCOL.md](docs/PROTOCOL.md) (the specification), [protocol_rom.pdf](docs/protocol_rom.pdf) (the same protocol as a 9-page note), [FORMAT.md](docs/FORMAT.md) (the files), [BUILD.md](docs/BUILD.md), [OPTIONS.md](docs/OPTIONS.md) |
+
+## Development
+
+`make check` runs everything CI runs. See [CONTRIBUTING.md](CONTRIBUTING.md) and, for coding agents,
+[AGENTS.md](AGENTS.md). Report a proof that the verifier should have refused, or any other
+vulnerability, privately: [SECURITY.md](SECURITY.md).
+
+## Citation
+
+[CITATION.cff](CITATION.cff) has the reference ("Cite this repository" on GitHub). Please also cite
+Spain, from which this is adapted.
 
 ## Licence
 

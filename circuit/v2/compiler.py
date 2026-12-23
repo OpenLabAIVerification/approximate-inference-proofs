@@ -34,7 +34,6 @@ The executor still lists both tensors in full; their masked entries get no W pos
 the flag nothing here changes.
 """
 import copy
-import math
 import os
 import re
 from fractions import Fraction
@@ -48,7 +47,7 @@ from graph import PRIMARY_LABEL, PUBLIC_LABEL, append_graph_output, collect_init
 from ir import LinearCombo, VarIdx, VarType
 from r1cs import R1CS, Constraint, R1CSNode
 
-from .store import Store, round_half_even_scaled
+from .store import round_half_even_scaled
 
 F_C = 75
 D_C = 1 << F_C
