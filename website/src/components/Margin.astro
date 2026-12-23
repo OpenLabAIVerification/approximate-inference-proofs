@@ -1,0 +1,61 @@
+---
+---
+
+<figure class="fig not-content">
+  <div class="scale">
+    <div class="wide">
+      <strong>Clear winner</strong>
+      <span>The honest prover proves the top token. On the estimate below, no other token can be claimed.</span>
+    </div>
+    <p>about 2.2·10<sup>−4</sup></p>
+    <div class="close">
+      <strong>Close call</strong>
+      <span>The honest prover still proves the top token. A cheating prover could claim the second one.</span>
+    </div>
+    <p>T = 2<sup>−23</sup> ≈ 1.2·10<sup>−7</sup></p>
+    <div class="tie">
+      <strong>Too close</strong>
+      <span>The honest prover refuses: exit code 3, no proof.</span>
+    </div>
+  </div>
+  <figcaption>
+    The gap between the two highest logits at one reply position, largest at the top, not to scale. The upper limit is
+    about the gap in floating-point GPT-2: a first-order estimate from 512 measured decisions, not a bound. The lower one
+    is exact, and is about the gap in the committed pass.
+  </figcaption>
+</figure>
+
+<style>
+  .scale {
+    display: grid;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .scale > div {
+    display: grid;
+    align-content: center;
+    gap: 0.15rem;
+    padding: 1.4rem 1.1rem;
+  }
+  .wide {
+    min-height: 8rem;
+    background: var(--verifier-wash);
+  }
+  .close {
+    min-height: 6.5rem;
+    background: var(--prover-wash);
+  }
+  strong {
+    color: var(--sl-color-white);
+    font-weight: 650;
+  }
+  p {
+    margin: 0;
+    padding: 0.3rem 1.1rem;
+    border-block: 1px solid var(--sl-color-gray-5);
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+    font-weight: 600;
+  }
+</style>

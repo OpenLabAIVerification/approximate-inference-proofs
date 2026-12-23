@@ -1,0 +1,154 @@
+{
+ "tokens": [
+  64,
+  64
+ ],
+ "rows": {
+  "layernorm": 9794048,
+  "softmax": 14303232,
+  "gelu": 84934656,
+  "matrix_products": 16300160,
+  "margin": 3216448
+ },
+ "structures": {
+  "approx_rows": 108780160,
+  "exact_rows": 19768384
+ },
+ "multiplications": 18790174720,
+ "committed_values": 128390272,
+ "sizes": {
+  "s": 27,
+  "k": 29,
+  "kappa": 22,
+  "k_theta": 27,
+  "k_w": 27
+ },
+ "openings": {
+  "theta": {
+   "b": 38,
+   "r1": 19,
+   "r2": 14,
+   "slots": 238,
+   "n": 26,
+   "grind": 1,
+   "levels": [
+    [
+     4,
+     22
+    ],
+    [
+     4,
+     18
+    ],
+    [
+     4,
+     14
+    ],
+    [
+     4,
+     10
+    ]
+   ]
+  },
+  "w": {
+   "b": 72,
+   "r1": 20,
+   "r2": 14,
+   "slots": 123,
+   "n": 27,
+   "grind": 2,
+   "levels": [
+    [
+     4,
+     23
+    ],
+    [
+     4,
+     19
+    ],
+    [
+     4,
+     15
+    ],
+    [
+     3,
+     12
+    ],
+    [
+     3,
+     9
+    ]
+   ]
+  }
+ },
+ "proof_bytes_computed": {
+  "column_sums": 450366,
+  "sumchecks": 73668,
+  "folding": 43276,
+  "opened_rows": 306945,
+  "merkle_paths": 413613,
+  "constraints": 18997
+ },
+ "error_budget_log2": [
+  [
+   "Constraints: drawing the prime q",
+   -117.22
+  ],
+  [
+   "Constraints: zero-check",
+   -122.19
+  ],
+  [
+   "Constraints: first sum-check",
+   -125
+  ],
+  [
+   "Constraints: second sum-check",
+   -126
+  ],
+  [
+   "Products: sum-check and claim reductions",
+   -126
+  ],
+  [
+   "Weights: first round, small prime",
+   -100.61
+  ],
+  [
+   "Weights: GKR sum-check",
+   -126.42
+  ],
+  [
+   "Weights: ring switch",
+   -125.19
+  ],
+  [
+   "Weights: Ligerito sum-check, level 0",
+   -104
+  ],
+  [
+   "Weights: Ligerito queries, levels 0 to 3",
+   -100.35
+  ],
+  [
+   "Witness: first round, small prime",
+   -100.61
+  ],
+  [
+   "Witness: GKR sum-check",
+   -126.42
+  ],
+  [
+   "Witness: ring switch",
+   -125.19
+  ],
+  [
+   "Witness: Ligerito sum-check, level 0",
+   -103
+  ],
+  [
+   "Witness: Ligerito queries, levels 0 to 4",
+   -100.35
+  ]
+ ]
+}

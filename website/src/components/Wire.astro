@@ -1,0 +1,112 @@
+---
+// The two parties as two rails, with what crosses between them.
+const steps = [
+  { from: "prover", text: "Commitment to every value of the pass, and the total error" },
+  { from: "verifier", text: "A random 128-bit prime" },
+  { from: "prover", text: "Sum-checks: every row becomes one random point" },
+  { from: "verifier", text: "A random number after every message" },
+  { from: "prover", text: "Openings of the weights and of the pass, at that point" },
+];
+---
+
+<figure class="wire not-content">
+  <div class="parties"><span>Prover</span><span>Verifier</span></div>
+  <ol>
+    {
+      steps.map(({ from, text }, i) => (
+        <li class={`is-${from}`} style={`--i: ${i}`}>
+          <span class="sr-only">{from === "prover" ? "Prover to verifier: " : "Verifier to prover: "}</span>
+          {text}
+          <b aria-hidden="true" />
+        </li>
+      ))
+    }
+  </ol>
+  <p>Accept, or refuse</p>
+</figure>
+
+<style>
+  .wire {
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.35;
+  }
+  .parties {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.6rem;
+    font-weight: 650;
+  }
+  .parties span:first-child {
+    color: var(--prover-ink);
+  }
+  .parties span:last-child {
+    color: var(--verifier-ink);
+  }
+  ol {
+    display: grid;
+    gap: 1.35rem;
+    margin: 0;
+    padding: 1.1rem 0 1.5rem;
+    border-inline: solid;
+    border-width: 0 3px;
+    border-left-color: var(--prover);
+    border-right-color: var(--verifier);
+    list-style: none;
+  }
+  li {
+    padding-inline: 1.1rem;
+    color: var(--sl-color-gray-1);
+  }
+  li.is-verifier {
+    text-align: right;
+  }
+  b {
+    display: block;
+    position: relative;
+    height: 2px;
+    margin: 0.5rem -1.1rem 0;
+    background: var(--mark);
+    animation: send 0.7s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i) * 0.22s + 0.15s) backwards;
+  }
+  b::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    right: 0;
+    width: 9px;
+    height: 10px;
+    background: var(--mark);
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
+  .is-verifier b::after {
+    right: auto;
+    left: 0;
+    clip-path: polygon(100% 0, 0 50%, 100% 100%);
+  }
+  .is-prover b {
+    --hidden: inset(-6px 100% -6px 0);
+  }
+  .is-verifier b {
+    --hidden: inset(-6px 0 -6px 100%);
+  }
+  p {
+    margin: 0.7rem 0 0;
+    color: var(--verifier-ink);
+    font-weight: 650;
+    text-align: right;
+  }
+  @keyframes send {
+    from {
+      clip-path: var(--hidden);
+    }
+    to {
+      clip-path: inset(-6px 0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    b {
+      animation: none;
+    }
+  }
+</style>

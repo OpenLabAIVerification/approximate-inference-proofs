@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 246" width="880" height="246" role="img" aria-label="Rows of the circuit by kind of step: GELU takes two thirds." font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<text x="0" y="23" fill="#101716" font-size="16" font-weight="600" text-anchor="start">GELU</text>
+<text x="0" y="41" fill="#55625f" font-size="13" font-weight="400" text-anchor="start">error function, division, product</text>
+<path d="M230 14h517q3 0 3 3v16q0 3 -3 3h-517z" fill="#8a9694"/>
+<text x="762" y="31" fill="#101716" font-size="16" font-weight="400" text-anchor="start">66.1%</text>
+<text x="0" y="71" fill="#101716" font-size="16" font-weight="600" text-anchor="start">Matrix products</text>
+<text x="0" y="89" fill="#55625f" font-size="13" font-weight="400" text-anchor="start">one rounding per output</text>
+<path d="M230 62h96.79534384645062q3 0 3 3v16q0 3 -3 3h-96.79534384645062z" fill="#8a9694"/>
+<text x="341.79534384645063" y="79" fill="#101716" font-size="16" font-weight="400" text-anchor="start">12.7%</text>
+<text x="0" y="119" fill="#101716" font-size="16" font-weight="600" text-anchor="start">Softmax</text>
+<text x="0" y="137" fill="#55625f" font-size="13" font-weight="400" text-anchor="start">exponential, maximum, division</text>
+<path d="M230 110h84.56944444444444q3 0 3 3v16q0 3 -3 3h-84.56944444444444z" fill="#8a9694"/>
+<text x="329.56944444444446" y="127" fill="#101716" font-size="16" font-weight="400" text-anchor="start">11.1%</text>
+<text x="0" y="167" fill="#101716" font-size="16" font-weight="600" text-anchor="start">LayerNorm</text>
+<text x="0" y="185" fill="#55625f" font-size="13" font-weight="400" text-anchor="start">mean, variance, square root</text>
+<path d="M230 158h56.96262538580247q3 0 3 3v16q0 3 -3 3h-56.96262538580247z" fill="#8a9694"/>
+<text x="301.9626253858025" y="175" fill="#101716" font-size="16" font-weight="400" text-anchor="start">7.6%</text>
+<text x="0" y="215" fill="#101716" font-size="16" font-weight="600" text-anchor="start">Margin</text>
+<text x="0" y="233" fill="#55625f" font-size="13" font-weight="400" text-anchor="start">reply token against 50,257 logits</text>
+<path d="M230 206h16.692232108410494q3 0 3 3v16q0 3 -3 3h-16.692232108410494z" fill="#8a9694"/>
+<text x="261.6922321084105" y="223" fill="#101716" font-size="16" font-weight="400" text-anchor="start">2.5%</text>
+<path d="M229.5 6V240" stroke="#c3cbc9"/>
+</svg>

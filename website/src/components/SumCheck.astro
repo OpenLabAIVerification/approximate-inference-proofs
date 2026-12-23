@@ -1,0 +1,135 @@
+---
+import { P, ROUNDS } from "../lib/sumcheck.mjs";
+---
+
+<figure class="fig not-content">
+  <sum-check>
+    <div class="controls">
+      <button class="button" type="button" data-mode="honest" aria-pressed="true">Honest prover</button>
+      <button class="button" type="button" data-mode="cheat" aria-pressed="false">Cheating prover</button>
+      <button class="button" type="button" data-again>New random numbers</button>
+    </div>
+    <div class="stage" data-stage>
+      <p>This figure runs in the browser and needs JavaScript.</p>
+    </div>
+    <p class="verdict" data-verdict aria-live="polite"></p>
+    <div class="controls">
+      <button class="button" type="button" data-many>Try 100,000 cheating proofs</button>
+      <output data-count></output>
+    </div>
+  </sum-check>
+  <figcaption>
+    A toy: eight values, {ROUNDS} rounds, arithmetic modulo {P}. The cheating prover claims a sum that is 1 too large
+    and passes every round. It is caught when the verifier computes the last value itself, unless one of the random
+    numbers was 0: about {ROUNDS} in {P}. The real rounds draw from a field of about 2<sup>128</sup> elements.
+  </figcaption>
+</figure>
+
+<script>
+  import { draw, ROUNDS, run } from "../lib/sumcheck.mjs";
+
+  const TRIES = 100_000;
+
+  class SumCheck extends HTMLElement {
+    values = [3, 14, 15, 92, 65, 35, 89, 79];
+    challenges = [58, 23, 71];
+    cheat = false;
+
+    connectedCallback() {
+      for (const button of this.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
+        button.addEventListener("click", () => {
+          this.cheat = button.dataset.mode === "cheat";
+          this.render();
+        });
+      }
+      this.querySelector("[data-again]")!.addEventListener("click", () => {
+        this.challenges = draw(ROUNDS);
+        this.render();
+      });
+      this.querySelector("[data-many]")!.addEventListener("click", () => {
+        let accepted = 0;
+        for (let i = 0; i < TRIES; i++) if (run(this.values, draw(ROUNDS), true).accepted) accepted++;
+        this.querySelector("[data-count]")!.textContent =
+          `${accepted.toLocaleString("en-GB")} accepted: ${((100 * accepted) / TRIES).toFixed(2)}%`;
+      });
+      this.render();
+    }
+
+    render() {
+      const proof = run(this.values, this.challenges, this.cheat);
+      for (const button of this.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
+        button.setAttribute("aria-pressed", String((button.dataset.mode === "cheat") === this.cheat));
+      }
+      const cells = (table: number[]) => `<span class="cells">${table.map((v) => `<i>${v}</i>`).join("")}</span>`;
+      const rounds = proof.rounds.map(
+        (x, i) => `<li>
+          <div>${cells(x.table)}</div>
+          <p class="is-prover"><b>Prover</b> h(0) = ${x.h0}, h(1) = ${x.h1}</p>
+          <p class="is-verifier"><b>Verifier</b> ${x.h0} + ${x.h1} = ${x.claim} ${i === 0 ? "(the claimed sum)" : "(the last claim)"}. Draws ${x.r}. New claim: ${x.next}</p>
+        </li>`,
+      );
+      this.querySelector("[data-stage]")!.innerHTML =
+        `<ol>${rounds.join("")}<li><div>${cells([proof.value])}</div>
+          <p class="is-verifier"><b>Verifier</b> computes the last value itself: ${proof.value}. The claim is ${proof.claim}.</p></li></ol>`;
+      this.querySelector("[data-verdict]")!.textContent = proof.accepted
+        ? this.cheat
+          ? "Accepted, and wrong: a random number was 0."
+          : "Accepted."
+        : "Refused: the last value is not the claim.";
+    }
+  }
+  customElements.define("sum-check", SumCheck);
+</script>
+
+<style is:global>
+  sum-check {
+    display: block;
+    border-block: 1px solid var(--sl-color-gray-5);
+    padding-block: 1.25rem;
+  }
+  sum-check .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  sum-check ol {
+    display: grid;
+    gap: 1.1rem;
+    min-height: 19rem;
+    margin: 1.4rem 0;
+    padding: 0;
+    list-style: none;
+  }
+  sum-check li {
+    display: grid;
+    gap: 0.35rem;
+  }
+  sum-check p {
+    margin: 0;
+  }
+  sum-check li b {
+    color: var(--ink);
+    font-weight: 650;
+    margin-inline-end: 0.35rem;
+  }
+  sum-check .cells {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 2.6rem));
+    gap: 3px;
+  }
+  sum-check .cells i {
+    padding-block: 0.25rem;
+    border-radius: 3px;
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-white);
+    font-style: normal;
+    text-align: center;
+  }
+  sum-check .verdict {
+    margin-bottom: 1.4rem;
+    color: var(--sl-color-white);
+    font-size: 1.0625rem;
+    font-weight: 650;
+  }
+</style>

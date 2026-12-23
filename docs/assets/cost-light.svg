@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 102" width="880" height="102" role="img" aria-label="Proving takes 112 seconds, verifying 1.6 seconds." font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<text x="0" y="23" fill="#101716" font-size="16" font-weight="600" text-anchor="start">Prover</text>
+<text x="0" y="41" fill="#55625f" font-size="13" font-weight="400" text-anchor="start">15.6 GiB of memory</text>
+<path d="M230 14h517q3 0 3 3v16q0 3 -3 3h-517z" fill="#e8590c"/>
+<text x="762" y="31" fill="#101716" font-size="16" font-weight="400" text-anchor="start">112 s</text>
+<text x="0" y="71" fill="#101716" font-size="16" font-weight="600" text-anchor="start">Verifier</text>
+<text x="0" y="89" fill="#55625f" font-size="13" font-weight="400" text-anchor="start">0.30 GiB of memory</text>
+<path d="M230 62h4.428571428571429q3 0 3 3v16q0 3 -3 3h-4.428571428571429z" fill="#008f83"/>
+<text x="249.42857142857142" y="79" fill="#101716" font-size="16" font-weight="400" text-anchor="start">1.6 s</text>
+<path d="M229.5 6V96" stroke="#c3cbc9"/>
+</svg>

@@ -1,0 +1,53 @@
+---
+title: What is proved
+description: The statement of an accepted proof, its error bound, and what it leaves out.
+---
+
+import Margin from "../../components/Margin.astro";
+
+For the prompt's token ids and the claimed reply's token ids, an accepted proof states three things, except with the [soundness error](/approximate-inference-proofs/soundness/).
+
+**There is a forward pass of GPT-2** over the prompt followed by the reply, with the committed weights. The model is `openai-community/gpt2` at a pinned revision: 124,439,808 parameters, each rounded once to a multiple of 2<sup>−32</sup>.
+
+**The pass is accurate.** Linear steps are checked up to a rounding error, and so are the non-linear ones: GELU, the exponential and division of softmax, the square root of LayerNorm. Over all of these approximate steps together, the error is at most
+
+$$
+\lVert E\rVert_2 \le \varepsilon = 2^{-24}.
+$$
+
+Every exact step holds exactly.
+
+**The reply is greedy for that pass.** At every position $p$, the logit of the claimed token $y_p$ beats every other token $k$:
+
+$$
+z_{p,y_p} - z_{p,k} \;\ge\; T - \varepsilon \;=\; 2^{-24}, \qquad T = 2\varepsilon = 2^{-23}.
+$$
+
+So each reply token is the single highest one in the committed pass.
+
+## Close calls
+
+A proof accepts any pass within the error bound, not only the one that floating-point GPT-2 computes. This matters only when two tokens are nearly tied.
+
+<Margin />
+
+The full disclaimer is in [§1.3](/approximate-inference-proofs/reference/protocol/#13-what-the-statement-does-not-say-the-disclaimer) of the specification.
+
+## What the verifier holds
+
+| Item | Size | Where it comes from |
+|---|---|---|
+| Weight commitment | 32 bytes | Computed once from the published weights, by anyone |
+| Instance | 0.65 MB at 64 + 64 tokens | The verifier's own run of the generator |
+| Prompt | token ids | The verifier's own input |
+| Reply and proof | 1.3 MB at 64 + 64 tokens | The prover |
+
+The verifier never takes the instance or the weight commitment from the prover. It never reads the weights.
+
+## Outside the statement
+
+- **Equality with floating-point GPT-2.** See above.
+- **Privacy.** The proof reveals values of the weights and of the pass at random points. It is not zero-knowledge.
+- **Sampling.** Only greedy decoding is covered.
+- **Other models.** The code and the parameters are for GPT-2 small.
+- **Large sizes.** Nothing above 64 + 64 tokens has run end to end. See [Results](/approximate-inference-proofs/results/).

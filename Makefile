@@ -1,10 +1,10 @@
 # `make check` runs every check CI runs, in the same order. Install docs/BUILD.md section 2 first.
-.PHONY: check check-py check-rust smoke
+.PHONY: check check-py check-rust docs smoke
 
 check: check-py check-rust
 
 check-py:
-	uvx ruff@0.17.8 check circuit tools
+	uvx ruff@0.17.8 check circuit tools website/scripts
 
 # Skipped: tests of `model` and `spain` that read exports made by the original Spain pipeline, which
 # are not in the repository; `test_mul`, which compares random products with f32 under an absolute
@@ -33,3 +33,7 @@ target/gpt2:
 smoke: target/venv target/gpt2
 	cargo build --release --locked -p ni -p bitz
 	PYTHON=target/venv/bin/python tools/smoke.sh target/gpt2 $(SMOKE_DIR)
+
+# Needs Node 24 and pnpm.
+docs:
+	cd website && pnpm install --frozen-lockfile && pnpm test && pnpm figures && pnpm build

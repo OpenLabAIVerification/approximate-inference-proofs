@@ -1,0 +1,59 @@
+---
+// Replaces Starlight's hero. Only the landing page has one.
+import Wire from "./Wire.astro";
+
+const { title, tagline, actions = [] } = Astro.locals.starlightRoute.entry.data.hero!;
+---
+
+<div class="hero">
+  <div>
+    <h1 id="_top" data-page-title>{title}</h1>
+    <p>{tagline}</p>
+    <div class="actions">
+      {
+        actions.map(({ text, link, variant }) => (
+          <a class:list={["button", variant === "primary" && "solid"]} href={link}>
+            {text}
+          </a>
+        ))
+      }
+    </div>
+  </div>
+  <Wire />
+</div>
+
+<style>
+  .hero {
+    display: grid;
+    gap: 3rem;
+    align-items: center;
+    padding-block: clamp(1.5rem, 5vw, 4.5rem) 1rem;
+  }
+  h1 {
+    margin: 0;
+    color: var(--sl-color-white);
+    font-size: clamp(2.5rem, 1.6rem + 3.6vw, 4.1rem);
+    font-weight: 680;
+    letter-spacing: -0.035em;
+    line-height: 1.02;
+  }
+  p {
+    max-width: 46ch;
+    margin: 1.4rem 0 0;
+    color: var(--sl-color-gray-2);
+    font-size: 1.1875rem;
+    line-height: 1.5;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.9rem;
+  }
+  @media (min-width: 56rem) {
+    .hero {
+      grid-template-columns: 1.15fr 1fr;
+      gap: 4.5rem;
+    }
+  }
+</style>

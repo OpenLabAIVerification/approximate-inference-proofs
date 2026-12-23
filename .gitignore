@@ -1,6 +1,8 @@
 /**/target
 .DS_Store
 /**/*.svg
+!/docs/assets/*.svg
+!/website/**/*.svg
 .*.swp
 /**/*.pkl
 /**/export

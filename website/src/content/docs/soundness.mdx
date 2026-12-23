@@ -1,0 +1,39 @@
+---
+title: Soundness
+description: How likely a false proof is, what the bound rests on, and where it comes from.
+---
+
+import Bound from "../../components/Bound.astro";
+import ErrorBudget from "../../components/ErrorBudget.astro";
+
+A prover who makes $Q$ hash queries gets a false statement accepted with probability at most
+
+$$
+(Q_{st} + t^*)\cdot\kappa^* + \frac{3N^2 + N}{2^{257}}, \qquad \kappa^* \le 2^{-100}.
+$$
+
+The first term is the chance that some random challenge turns out lucky, times the number of attempts. The second is the chance of a SHA-256 collision, and is negligible. Move the slider to see what this means.
+
+<Bound />
+
+## The weakest round
+
+No round may have an error above 2<sup>−100</sup>. Three kinds of round are close to the limit: the opened rows of Ligerito, the first round of each opening, and the largest folds. The rounds that check the constraints are far below it.
+
+<ErrorBudget />
+
+## What it rests on
+
+- **One assumption:** SHA-256 behaves like a random oracle.
+- **No trusted setup,** and no algebraic hardness assumption.
+- **One known deviation:** random primes are tested with Baillie-PSW. No counterexample is known, but the test is not proved correct at 128 bits.
+
+:::caution[Status]
+The proofs of these statements are not published yet. They are available from the protocol's authors. The code has not been audited.
+:::
+
+The symbols are defined in [§2.1](/approximate-inference-proofs/reference/protocol/#21-the-bound), and the error of every round is derived in [Appendix B](/approximate-inference-proofs/reference/protocol/#appendix-b-the-error-budget-rows).
+
+## Found a hole?
+
+If the verifier accepts something it should refuse, please report it in private. [SECURITY.md](https://github.com/OpenLabAIVerification/approximate-inference-proofs/blob/main/SECURITY.md) says how.

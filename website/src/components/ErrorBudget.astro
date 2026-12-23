@@ -1,0 +1,77 @@
+---
+import circuit from "../data/circuit.json";
+
+const [LOW, HIGH] = [-130, -98];
+const at = (x: number) => `${(100 * (x - LOW)) / (HIGH - LOW)}%`;
+const rows = circuit.error_budget_log2 as [string, number][];
+---
+
+<figure class="fig not-content">
+  <ul style={`--limit: ${at(-100)}`}>
+    {
+      rows.map(([label, value]) => (
+        <li class:list={{ tight: value > -101 }}>
+          <span>{label}</span>
+          <span class="track">
+            <i style={`left: ${at(value)}`} />
+          </span>
+          <span class="value">
+            2<sup>{value.toFixed(1).replace("-", "−")}</sup>
+          </span>
+        </li>
+      ))
+    }
+  </ul>
+  <figcaption>
+    Error of one round of each kind, after grinding, on a log scale. The line is the limit, 2<sup>−100</sup>: the prover
+    and the verifier both refuse to start if a round is above it. Computed from the parameters for 64 prompt and 64 reply
+    tokens.
+  </figcaption>
+</figure>
+
+<style>
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 19rem) minmax(5rem, 1fr) 3.6rem;
+    gap: 0.9rem;
+    align-items: center;
+    color: var(--sl-color-gray-2);
+  }
+  li.tight {
+    color: var(--sl-color-white);
+    font-weight: 600;
+  }
+  .track {
+    position: relative;
+    align-self: stretch;
+    min-height: 1.9rem;
+    background: linear-gradient(var(--sl-color-gray-5), var(--sl-color-gray-5)) center / 100% 1px no-repeat;
+  }
+  .track::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: var(--limit);
+    border-left: 2px solid var(--prover);
+  }
+  i {
+    position: absolute;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--neutral-mark);
+    translate: -50% -50%;
+  }
+  .tight i {
+    background: var(--sl-color-white);
+  }
+  .value {
+    text-align: right;
+  }
+</style>

@@ -1,0 +1,202 @@
+---
+// The protocol, phase by phase: what the prover sends, what the verifier checks, what is drawn.
+// Sizes are those of 64 prompt tokens and 64 reply tokens (src/data/circuit.json).
+import circuit from "../data/circuit.json";
+
+const { s, k, kappa, k_theta, k_w } = circuit.sizes;
+const phases = [
+  {
+    title: "Commit",
+    claim: "The total squared error of the pass is S.",
+    prover:
+      "The weight commitment, a Merkle root that fixes every value of the pass, and S: the squared error summed over all approximate rows, as one exact integer.",
+    verifier: "The weight commitment is the pinned one, and the total error is at most ε.",
+    drawn: "q, a random 128-bit prime. From here on, all arithmetic is modulo q.",
+  },
+  {
+    title: "Fold the exact rows in",
+    claim: "S equals one sum that covers both kinds of row.",
+    prover: "Nothing.",
+    verifier: "Nothing yet.",
+    drawn: "Random weights for the exact rows. If a single exact row is wrong, their weighted sum is almost never zero.",
+  },
+  {
+    title: "First sum-check",
+    claim: "The rows are right at one random point α.",
+    prover: `${s} polynomials of degree 4, one per round. Each round halves the 2^${s} rows.`,
+    verifier: "Each polynomial agrees with the previous one.",
+    drawn: "One random number per round. Together they are α.",
+  },
+  {
+    title: "Second sum-check",
+    claim: "The committed values are right at one random point β.",
+    prover: `The six matrix-vector products at α, then ${k} polynomials of degree 2, which halve the 2^${k} columns.`,
+    verifier:
+      "The six products satisfy the row equation. At the end, it evaluates the six constraint matrices at (α, β) itself, from 98 templates, without writing them out.",
+    drawn: "γ, which joins six claims into one, then one random number per round: β.",
+  },
+  {
+    title: "Matrix products",
+    claim: "Each product is what its two factors give.",
+    prover: `${kappa} polynomials for all 339 matrix products together, then one value per committed factor. The products themselves are never committed or sent.`,
+    verifier: "The factor values multiply and add up to the claim.",
+    drawn: "One random number per round, then one per claim, which joins the claims on each commitment.",
+  },
+  {
+    title: "Reduce to two evaluations",
+    claim: "Two claims are left: one value of the weights, one of the pass.",
+    prover: `${k_theta} polynomials for the weights and ${k_w} for the pass, then one value for each.`,
+    verifier: "Each reduction ends at the value claimed.",
+    drawn: "The two points at which the commitments are opened.",
+  },
+  {
+    title: "Open the weights, then the pass",
+    claim: "Both values are the committed ones.",
+    prover: "Two BitZ openings: column sums, a product check over GF(2^128), and Merkle paths. This is 98.5% of the proof.",
+    verifier: "The column sums, then 148 random rows of the committed matrix and of each of its folds, against their Merkle roots.",
+    drawn: "A smaller prime, the folding points, and the rows to open.",
+  },
+];
+---
+
+<div class="phases not-content">
+  <div class="parties"><span>Prover sends</span><span>Verifier checks</span></div>
+  <ol>
+    {
+      phases.map(({ title, claim, prover, verifier, drawn }, i) => (
+        <li>
+          <details name="phase" open={i === 0}>
+            <summary>
+              <span class="n">{i + 1}</span>
+              <span>
+                <strong>{title}</strong>
+                <span class="claim">{claim}</span>
+              </span>
+              <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <path d="m2.5 4.5 3.5 3.5 3.5-3.5" />
+              </svg>
+            </summary>
+            <div class="sides">
+              <p class="is-prover">
+                <span class="who">Prover</span>
+                {prover}
+              </p>
+              <p class="is-verifier">
+                <span class="who">Verifier</span>
+                {verifier}
+              </p>
+            </div>
+            <p class="drawn">
+              <span class="who">Drawn at random</span>
+              {drawn}
+            </p>
+          </details>
+        </li>
+      ))
+    }
+  </ol>
+</div>
+
+<style>
+  .phases {
+    margin-block: 2rem;
+    line-height: 1.5;
+  }
+  .parties {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.6rem;
+    font-weight: 650;
+  }
+  .parties span:first-child {
+    color: var(--prover-ink);
+  }
+  .parties span:last-child {
+    color: var(--verifier-ink);
+  }
+  ol {
+    margin: 0;
+    padding: 0;
+    border-inline: solid;
+    border-width: 0 3px;
+    border-left-color: var(--prover);
+    border-right-color: var(--verifier);
+    list-style: none;
+  }
+  li + li {
+    border-top: 1px solid var(--sl-color-gray-5);
+  }
+  summary {
+    display: grid;
+    grid-template-columns: 1.25rem 1fr auto;
+    gap: 0.75rem;
+    align-items: baseline;
+    padding: 0.8rem 1.1rem;
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:hover {
+    background: var(--sl-color-gray-6);
+  }
+  summary:focus-visible {
+    outline-offset: -3px;
+  }
+  svg {
+    align-self: center;
+    color: var(--sl-color-gray-3);
+    transition: rotate 0.2s ease-out;
+  }
+  [open] svg {
+    rotate: 180deg;
+  }
+  .n {
+    color: var(--sl-color-gray-3);
+  }
+  strong {
+    display: block;
+    color: var(--sl-color-white);
+    font-weight: 650;
+  }
+  .claim {
+    color: var(--sl-color-gray-3);
+    font-size: 0.9375rem;
+  }
+  .sides {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--sl-color-gray-5);
+    border-block: 1px solid var(--sl-color-gray-5);
+  }
+  .sides p {
+    margin: 0;
+    padding: 0.9rem 1.1rem 1.1rem;
+    background: var(--sl-color-bg);
+    font-size: 0.9375rem;
+  }
+  .who {
+    display: block;
+    margin-bottom: 0.2rem;
+    color: var(--ink, var(--sl-color-gray-3));
+    font-size: 0.8125rem;
+    font-weight: 650;
+  }
+  .drawn {
+    margin: 0;
+    padding: 0.9rem 1.1rem 1.1rem;
+    font-size: 0.9375rem;
+  }
+  @media (max-width: 36rem) {
+    .sides {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    svg {
+      transition: none;
+    }
+  }
+</style>

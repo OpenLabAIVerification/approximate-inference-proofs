@@ -32,7 +32,8 @@ them, one of the two is wrong: settle which, and change it in the same pull requ
 Install the packages of `docs/BUILD.md` section 2 first (`protoc` and `m4` are the ones often missing).
 
 ```sh
-make check                                              # everything CI runs, in the same order
+make check                                              # the lint and the tests of CI, in the same order
+make docs                                               # tests and builds the site; needs Node 24 and pnpm
 cargo test --release --locked -p ni v2::tests_tmpl      # one group of tests
 make smoke                                              # end-to-end proof on GPT-2; not in CI
 ```
@@ -45,6 +46,7 @@ needs `target/smoke` not to exist.
 - A change of behaviour ships with a test. A new check in the verifier ships with a test that it
   refuses a bad proof or a bad instance.
 - Run `make smoke` after any change to the compiler, the executor, the prover or the verifier.
+- The site copies `docs/*.md` at every build: edit `docs/`, never `website/src/content/docs/reference/`.
 - Commit subjects are short and say what changed; the body says why.
 
 ## Writing style
