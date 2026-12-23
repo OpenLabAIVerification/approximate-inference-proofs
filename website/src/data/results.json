@@ -2,6 +2,7 @@
   "conditions": "Parameter set F47, T = 2^-12, generator instances. One run each, on one x86-64 machine with 16 CPUs and no GPU.",
   "runs": [
     { "size": "32 + 32", "steps": { "generator": 32, "executor": 28.9, "prover": 59.8, "verifier": 0.92 }, "memory_gib": { "prover": 8.9, "verifier": 0.16 }, "proof_bytes": 1250835 },
-    { "size": "64 + 64", "steps": { "generator": 30, "executor": 65, "prover": 112, "verifier": 1.6 }, "memory_gib": { "generator": 7.8, "executor": 3.9, "prover": 15.6, "verifier": 0.3 }, "proof_bytes": 1299627 }
+    { "size": "64 + 64", "steps": { "generator": 30, "executor": 65, "prover": 112, "verifier": 1.6 }, "memory_gib": { "generator": 7.8, "executor": 3.9, "prover": 15.6, "verifier": 0.3 }, "proof_bytes": 1299627,
+      "proof_parts": { "column_sums": 440060, "merkle_paths": 416228, "opened_rows": 307548, "sumchecks": 73512, "folding": 43284, "constraints": 18995 } }
   ]
 }
