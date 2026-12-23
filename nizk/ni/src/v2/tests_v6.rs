@@ -58,11 +58,11 @@ fn ceil_log2(x: u64) -> u32 {
 }
 
 /// The hand-built instance with a margin block: two decisions, three tokens.
-struct ToyM {
-    inst: Instance,
-    st: Statement,
-    f: Vec<i128>,
-    t: Vec<i128>,
+pub(super) struct ToyM {
+    pub(super) inst: Instance,
+    pub(super) st: Statement,
+    pub(super) f: Vec<i128>,
+    pub(super) t: Vec<i128>,
 }
 
 impl ToyM {
@@ -115,7 +115,7 @@ fn opts(a6: bool) -> Opts {
 /// positions of `W` (token-minor, after every other value), the margin rows six new rows of the
 /// exact structure (token-minor, after the explicit ones), `c_R` the public column 4. `T` is half
 /// the smallest committed margin, on the grid `1/D_c`.
-fn toy_margin(a6: bool) -> ToyM {
+pub(super) fn toy_margin(a6: bool) -> ToyM {
     let base = toy3(opts(a6));
     let bi = &base.inst;
     let sel = 3usize;

@@ -102,6 +102,13 @@ thread_local! {
     pub static LAST_MATRIX_VALUES: std::cell::RefCell<Option<([u128; 6], u128)>> = const { std::cell::RefCell::new(None) };
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test builds only: the templates this verifier evaluates instead of the ones
+    /// it hashed and checked.
+    pub(super) static OTHER_TEMPLATES: std::cell::RefCell<Option<Vec<super::template::Template>>> = const { std::cell::RefCell::new(None) };
+}
+
 pub fn verify(inst: &Instance, st: &Statement, proof: &Proof) -> Result<Timings, String> {
     verify_with(inst, st, proof, None)
 }
@@ -187,6 +194,14 @@ pub fn verify_with(inst: &Instance, st: &Statement, proof: &Proof, stream: Optio
     // Without the table of eq(β, ·) over the column span (`fast::eval_matrices`); the
     // reference is `eval_matrices` (`--reference-paths`). The same six values either way.
     let mut u = match stream {
+        None if inst.no_remainder => {
+            // Six matrices without an entry (and without row pointers to walk): the rounding
+            // blocks' closed form alone.
+            let mut u = [m.zero(); 6];
+            u[..3].copy_from_slice(&rounding_eval(&m, inst, &alpha, &beta));
+            tm.push("evaluate the six matrices: rounding blocks, closed form", t);
+            u
+        }
         None => {
             let u = if super::fast::reference() { eval_matrices(&m, inst, &alpha, &beta) } else { super::fast::eval_matrices(&m, inst, &alpha, &beta) };
             tm.push("evaluate the six matrices", t);
@@ -205,6 +220,20 @@ pub fn verify_with(inst: &Instance, st: &Statement, proof: &Proof, stream: Optio
             u
         }
     };
+    // The templates' part of the six (docs/PROTOCOL.md §4.7.5), in closed form, from the list that item 1b hashed and
+    // `assert_parameters()` checked. An error rejects.
+    if !inst.templates.is_empty() {
+        let t = Instant::now();
+        #[cfg(not(test))]
+        let templates = &inst.templates;
+        #[cfg(test)]
+        let templates = &OTHER_TEMPLATES.with(|o| o.borrow().clone()).unwrap_or_else(|| inst.templates.clone());
+        let r = super::template::eval_templates(&m, l, g.f_c, templates, &alpha, &beta).map_err(|e| format!("templates: {e}"))?;
+        for i in 0..6 {
+            u[i] = m.add(u[i], r[i]);
+        }
+        tm.push("templates, closed form", t);
+    }
     // The margin block's part of Ã^ex, B̃^ex, C̃^ex at (α, β) in closed form (docs/PROTOCOL.md §4.7.4): the
     // verifier never expands the block. The entries that depend on the reply (the absent −T on
     // c_one in the rows (p, y_p)) come from the statement's reply, which item 8 hashes.

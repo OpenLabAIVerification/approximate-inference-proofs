@@ -1,11 +1,12 @@
 //! The six matrices as
-//! the lean prover (`--prover lean`, the default) reads them, behind one source ([`MatSource`]) with two
+//! the lean prover (`--prover lean`, the default) reads them, behind one source ([`MatSource`]) with three
 //! implementations:
 //! - [`CsrMats`]: the instance's resident CSRs (`--matrices memory`,
 //!   or `auto` without a shape record);
 //! - [`CmatMats`]: the compact canonical files of a shape record (docs/FORMAT.md, "Changes", 2026-12-20), read in streamed passes
 //!   and never held (`ni-prove --matrices stream --shape S`). The instance is then hollow: no CSR is
-//!   built anywhere.
+//!   built anywhere;
+//! - [`super::matgen::TmplMats`]: an instance with templates, its rows made in every pass.
 //!
 //! The lean prover's five passes over the matrices are written once, against the
 //! source:
@@ -42,6 +43,7 @@ use serde_json::{Value, json};
 
 use super::fast::SegProdPoly;
 use super::instance::{Csr, Instance, MATRIX_LABELS};
+use super::matgen::TmplMats;
 use super::stream::{self, CHUNK_ROWS_LOG, Chunk, Cmat, PassOpts, ShapeStream};
 use super::sumcheck::{EqSplit, eq_prefix};
 use crate::field::pow2;
@@ -60,7 +62,8 @@ fn col_at(e: &[u8]) -> u32 {
 // ----------------------------------------------------------------------------------- one row
 
 /// One row of one matrix as a pass sees it: the CSR's columns and numerators, or a compact file's
-/// entries (`u32` column, then a `u8` or `u16` index into the file's dictionary, or the `i128`).
+/// entries (`u32` column, then a `u8` or `u16` index into the file's dictionary, or the `i128`), or a
+/// template row's columns and indices into the matrix's dictionary.
 #[derive(Clone, Copy)]
 pub enum RowRef<'a> {
     Csr(&'a [u32], &'a [i128]),
@@ -70,6 +73,8 @@ pub enum RowRef<'a> {
     W2(&'a [u8]),
     /// 20 bytes per entry: the column, the numerator.
     W16(&'a [u8]),
+    /// The columns, and as many dictionary indices.
+    Ix(&'a [u32], &'a [u32]),
 }
 
 impl<'a> RowRef<'a> {
@@ -80,6 +85,7 @@ impl<'a> RowRef<'a> {
             RowRef::W1(b) => b.len() / 5,
             RowRef::W2(b) => b.len() / 6,
             RowRef::W16(b) => b.len() / 20,
+            RowRef::Ix(c, _) => c.len(),
         }
     }
 
@@ -92,7 +98,7 @@ impl<'a> RowRef<'a> {
     #[inline(always)]
     pub fn each_col<F: FnMut(u32)>(&self, mut f: F) {
         match *self {
-            RowRef::Csr(c, _) => c.iter().for_each(|x| f(*x)),
+            RowRef::Csr(c, _) | RowRef::Ix(c, _) => c.iter().for_each(|x| f(*x)),
             RowRef::W1(b) => b.chunks_exact(5).for_each(|e| f(col_at(e))),
             RowRef::W2(b) => b.chunks_exact(6).for_each(|e| f(col_at(e))),
             RowRef::W16(b) => b.chunks_exact(20).for_each(|e| f(col_at(e))),
@@ -124,6 +130,11 @@ impl<'a> RowRef<'a> {
                     f(col_at(e), i128::from_le_bytes(e[4..20].try_into().unwrap()))?;
                 }
             }
+            RowRef::Ix(c, ix) => {
+                for (x, i) in c.iter().zip(ix) {
+                    f(*x, *dict.get(*i as usize).ok_or(BAD_IX)?)?;
+                }
+            }
         }
         Ok(())
     }
@@ -153,6 +164,11 @@ impl<'a> RowRef<'a> {
                     f(col_at(e), m.from_i128(i128::from_le_bytes(e[4..20].try_into().unwrap())));
                 }
             }
+            RowRef::Ix(c, ix) => {
+                for (x, i) in c.iter().zip(ix) {
+                    f(*x, *dict.get(*i as usize).ok_or(BAD_IX)?);
+                }
+            }
         }
         Ok(())
     }
@@ -165,6 +181,7 @@ impl<'a> RowRef<'a> {
             RowRef::Csr(..) | RowRef::W16(_) => true,
             RowRef::W1(b) => b.chunks_exact(5).all(|e| (e[4] as usize) < n),
             RowRef::W2(b) => b.chunks_exact(6).all(|e| (u16::from_le_bytes([e[4], e[5]]) as usize) < n),
+            RowRef::Ix(_, ix) => ix.iter().all(|i| (*i as usize) < n),
         };
         if ok { Ok(()) } else { Err(BAD_IX.into()) }
     }
@@ -244,6 +261,14 @@ pub struct Rows3<'a> {
 enum R3<'a> {
     Csr([&'a Csr; 3]),
     Cmat([&'a Cmat; 3], &'a [Chunk<'a>]),
+    /// The source, and whether the structure is the exact one.
+    Tmpl(&'a TmplMats<'a>, bool),
+}
+
+impl<'a> Rows3<'a> {
+    pub(super) fn from_templates(t: &'a TmplMats<'a>, exact: bool, r0: usize, rows: usize) -> Rows3<'a> {
+        Rows3 { r0, rows, src: R3::Tmpl(t, exact) }
+    }
 }
 
 impl Rows3<'_> {
@@ -264,6 +289,7 @@ impl Rows3<'_> {
                 }
                 Ok(())
             }
+            R3::Tmpl(t, exact) => t.each(*exact, [0, 1, 2], self.r0, self.rows, f),
             R3::Cmat(files, chunks) => {
                 let mut cur = [Cur::new(files[0], &chunks[0]), Cur::new(files[1], &chunks[1]), Cur::new(files[2], &chunks[2])];
                 for t in 0..self.rows {
@@ -292,6 +318,14 @@ pub struct Rows1<'a> {
 enum R1<'a> {
     Csr(&'a Csr),
     Cmat(&'a Cmat, &'a Chunk<'a>),
+    /// The source, the matrix's number among the six, the rows' entries.
+    Tmpl(&'a TmplMats<'a>, usize, u64),
+}
+
+impl<'a> Rows1<'a> {
+    pub(super) fn from_templates(t: &'a TmplMats<'a>, i: usize, r0: usize, rows: usize, nnz: u64) -> Rows1<'a> {
+        Rows1 { r0, rows, src: R1::Tmpl(t, i, nnz) }
+    }
 }
 
 impl Rows1<'_> {
@@ -309,6 +343,7 @@ impl Rows1<'_> {
                 }
                 Ok(())
             }
+            R1::Tmpl(t, i, _) => t.each(*i >= 3, [i % 3], self.r0, self.rows, |r, [row]| f(r, row)),
             R1::Cmat(cm, ch) => {
                 let mut cur = Cur::new(cm, ch);
                 for t in 0..self.rows {
@@ -325,6 +360,7 @@ impl Rows1<'_> {
         match &self.src {
             R1::Csr(m) => m.row_ptr[self.r0 + self.rows] - m.row_ptr[self.r0],
             R1::Cmat(_, ch) => ch.nnz,
+            R1::Tmpl(_, _, n) => *n,
         }
     }
 }
@@ -333,7 +369,7 @@ impl Rows1<'_> {
 
 /// Where the lean prover's five passes read the six matrices.
 pub trait MatSource: Sync {
-    /// `"memory"` (the CSRs) or `"stream"` (the compact files).
+    /// `"memory"` (the CSRs), `"stream"` (the compact files) or `"templates"`.
     fn mode(&self) -> &'static str;
     /// The rows of the approximate (`false`) or the exact (`true`) structure.
     fn rows(&self, exact: bool) -> usize;

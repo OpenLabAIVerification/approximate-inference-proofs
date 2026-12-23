@@ -192,6 +192,9 @@ pub fn prove_core(inst: &Instance, st: &Statement, f: &[i128], theta: &ThetaOrac
     if let Some(j) = super::lean::config()? {
         return super::lean::prove(super::lean::InstIn::Shared(inst), st, super::lean::FIn::Shared(f), theta, knobs, tm, j);
     }
+    if !inst.templates.is_empty() {
+        return Err("the reference prover (BITZ_LEAN=0, --prover reference) and the test provers read the instance's explicit matrices: an instance with templates is refused; the lean prover proves it".into());
+    }
     let honest = knobs.honest();
     // Before the transcript: the hypotheses, the statement with the format check, the budget.
     inst.assert_parameters()?;

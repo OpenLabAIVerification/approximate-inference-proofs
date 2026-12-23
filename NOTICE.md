@@ -11,7 +11,8 @@ Modifications by Antonio Peso Vilella, 2026, under the same MIT licence:
 - a non-interactive proof system over the BitZ polynomial commitment (`nizk/`), with a second
   version of the protocol (zero-check, committed weights, product blocks, a margin block),
   specified in `docs/PROTOCOL.md`;
-- its compiler (`circuit/v2/`), executor, prover, verifier and streaming tools;
+- its compiler (`circuit/v2/`), a generator that writes GPT-2's constraints as templates
+  (`circuit/v3/`), executor, prover, verifier and streaming tools;
 - performance changes in `ff`, `parse`, `model`, `spain` and `stream`;
 - the pinned GPT-2 conversion and the smoke test (`tools/`) and the documentation (`docs/`);
 - the removal of the paper's LP, physics and gadget examples and its reproduction harness.

@@ -12,7 +12,8 @@
 //!   kept to the end, for the report's binary128 argmax.
 //! - **The witness map:** not read whole. It is checked in one streamed pass (every position below
 //!   `n_w^used`, as in the reference path, before the model runs), and then read by slices: each output's slice when
-//!   the output is placed, each rule's and each derived block's when it runs.
+//!   the output is placed, each rule's and each derived block's when it runs. An `exec.json` of version 2
+//!   has rules instead of the file (`positions.rs`), and each output's length is checked when it arrives.
 //! - **The witness file's second copy:** `witness.bin` is written through a buffer in the layout of
 //!   `ni::v2::format::write_ints`, not built whole in memory first.
 //!
@@ -27,7 +28,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -38,50 +38,9 @@ use serde_json::{Value, json};
 
 use super::{die, onehot_first_rules, read_json, round_to, v2_double};
 
-/// `witness_map.bin` read by slices (docs/FORMAT.md: `SV2X`, version 1, `n_exec`, `n_w^used`, then
-/// `n_exec` little-endian `i64`).
-struct MapFile {
-    file: std::fs::File,
-    n_exec: usize,
-}
-
-impl MapFile {
-    /// Open and check the header and the length as the default path does, then check every entry
-    /// (below `n_w^used`) in one streamed pass.
-    fn open(p: &Path, n_exec: usize, n_w_used: usize) -> MapFile {
-        let file = std::fs::File::open(p).unwrap_or_else(|e| die(format!("witness_map.bin: {e}")));
-        let flen = file.metadata().unwrap_or_else(|e| die(format!("witness_map.bin: {e}"))).len() as usize;
-        let mut h = [0u8; 24];
-        if flen < 24 || file.read_exact_at(&mut h, 0).is_err() || &h[0..4] != b"SV2X" || u32::from_le_bytes(h[4..8].try_into().unwrap()) != 1 {
-            die("witness_map.bin: not a v2 witness map".into());
-        }
-        let (n1, n2) = (u64::from_le_bytes(h[8..16].try_into().unwrap()) as usize, u64::from_le_bytes(h[16..24].try_into().unwrap()) as usize);
-        if (n1, n2) != (n_exec, n_w_used) || flen != 24 + 8 * n_exec {
-            die("witness_map.bin does not match exec.json".into());
-        }
-        let m = MapFile { file, n_exec };
-        const CHUNK: usize = 1 << 20;
-        let mut at = 0usize;
-        while at < n_exec {
-            let len = CHUNK.min(n_exec - at);
-            if m.slice(at, len).iter().any(|&x| x >= n_w_used as i64) {
-                die("witness_map.bin: a position at or past n_w^used".into());
-            }
-            at += len;
-        }
-        m
-    }
-
-    /// Entries `start … start + len − 1`.
-    fn slice(&self, start: usize, len: usize) -> Vec<i64> {
-        if start.checked_add(len).is_none_or(|end| end > self.n_exec) {
-            die(format!("witness_map.bin: entries {start} … {start} + {len} are past its {} entries", self.n_exec));
-        }
-        let mut b = vec![0u8; 8 * len];
-        self.file.read_exact_at(&mut b, 24 + 8 * start as u64).unwrap_or_else(|e| die(format!("witness_map.bin: {e}")));
-        b.chunks_exact(8).map(|c| i64::from_le_bytes(c.try_into().unwrap())).collect()
-    }
-}
+#[path = "positions.rs"]
+mod positions;
+use positions::Positions;
 
 /// `ni::v2::format::write_ints`'s file, written through a buffer: magic, `1, f, b` (`u32`), the count
 /// (`u64`), the low halves (`u64`), the high halves (`i64`), little-endian.
@@ -118,7 +77,8 @@ struct Inst {
 
 /// The listed outputs, placed in `exec.json`'s order as they arrive.
 struct Placer<'a> {
-    map: &'a MapFile,
+    map: &'a Positions,
+    names: &'a [String],
     kinds: &'a [&'a str],
     n_exec_executor: usize,
     compare: bool,
@@ -184,6 +144,7 @@ impl Placer<'_> {
         if self.lens[k].is_some() {
             die(format!("the model produced output {k} twice"));
         }
+        self.map.check_len(k, &self.names[k], arr.len()).unwrap_or_else(|e| die(e));
         self.lens[k] = Some(arr.len());
         if k != self.placed {
             self.deferred.insert(k, arr.clone());
@@ -207,9 +168,10 @@ pub fn main_lean(exec: PathBuf, outs: Vec<PathBuf>, compare: bool, claimed: Opti
     let n_exec = ej["n_exec"].as_u64().unwrap() as usize;
     let n_exec_executor = ej["n_exec_executor"].as_u64().unwrap() as usize;
     let n_w_used = ej["n_w_used"].as_u64().unwrap() as usize;
-    // The witness map: checked whole in one streamed pass, then read by slices.
+    // The positions in W: the witness map, checked whole in one streamed pass and then read by slices,
+    // or the rules of exec.json.
     let t_map = Instant::now();
-    let map = MapFile::open(&exec.join("witness_map.bin"), n_exec, n_w_used);
+    let map = Positions::open(&ej, &exec, n_exec, n_w_used);
     let map_check_s = t_map.elapsed().as_secs_f64();
     let mut stage_ends = vec![json!({"stage": "map check", "end_s": t0.elapsed().as_secs_f64()})];
     // The instances, and the executor's input (as the default path).
@@ -285,6 +247,7 @@ pub fn main_lean(exec: PathBuf, outs: Vec<PathBuf>, compare: bool, claimed: Opti
     let t = Instant::now();
     let mut pl = Placer {
         map: &map,
+        names: &order,
         kinds: &kinds,
         n_exec_executor,
         compare,

@@ -80,6 +80,25 @@ when the proof's md5, the weight commitment `cm` and the verdict are the expecte
 `ni-prove` and `ni-verify` run protocol v2 by default; `docs/OPTIONS.md` lists every option and
 environment variable, none of which changes a proof byte. `docs/FORMAT.md` gives the file formats.
 
+## Two ways to make an instance
+
+An instance describes the circuit for one prompt length and one reply length, and holds the prompt's
+token ids. The verifier must make or check its own (`docs/PROTOCOL.md` §3.8).
+
+| | constraint matrices | command |
+|---|---|---|
+| **generator** | 98 templates inside `instance.json` (0.7 MB at 1,024 positions); no matrix file | `python -m script.generate`, in `circuit/` |
+| **compiler** | listed entry by entry in files (45.7 GB at 1,024 positions, projected) | `python -m script.serialize`, then `ni-v2-shape` |
+
+- Both describe the same computation. They are two different statements, so a proof for one is
+  rejected for the other.
+- The verifier evaluates the templates in closed form and never writes out the matrices
+  (`docs/PROTOCOL.md` §3.12, §4.7.5).
+- The generator needs a total of 2 to 1,024 tokens, a power of two. Its default threshold is
+  `T = 2^−12`; pass `--margin-t 47:2^-23` for the `T` of the statement above.
+- `docs/OPTIONS.md` has the generator's options and a complete example. The smoke test uses the
+  compiler.
+
 ## Resources
 
 CPU only; no GPU is used. Memory in GiB (2^30 B, the largest resident set of the process), files
@@ -99,8 +118,19 @@ CPUs, natively (not in a container):
 
 The prover alone was also run at 64 + 64: 15.5 GiB, 126 s.
 
+These figures are for an instance from the compiler. **With an instance from the generator**, on
+the same machine (F47, `T = 2^−12`, one run each):
+
+| step | 32 + 32 | 64 + 64 |
+|---|---|---|
+| generator | 32 s | 30 s, 7.8 GiB |
+| executor | 28.9 s | 65 s, 3.9 GiB |
+| prover | 59.8 s, 8.9 GiB | 112 s, 15.6 GiB |
+| verifier | 0.92 s, 0.16 GiB | 1.6 s, 0.30 GiB |
+| proof size | 1,250,835 B | 1,299,627 B |
+
 **Projected for a 512-token prompt and a 512-token reply** (1,024 positions, F47; models fitted to
-the smaller sizes, not runs):
+the smaller sizes, not runs), with an instance from the compiler:
 
 | step | peak memory | time | notes |
 |---|---|---|---|
@@ -110,14 +140,21 @@ the smaller sizes, not runs):
 | verifier | about 2.7 GiB | about 39–44 s | reads the 45.7 GB of compact matrix files once per proof |
 | proof size | — | about 1.5–1.8 MB | |
 
+**With the generator** the instance for this size has been made: 27 s and 9.0 GB of memory
+(measured). It replaces the 10–12 h compile and the 45.7 GB of matrix files. The prover's work on the
+matrices is projected at about 190 s, against about 305 s from the compact files, and it reads no
+matrix file. No such instance has been executed, proved or verified.
+
 ## Not yet measured
 
-- **Nothing above 32 + 32 has run end to end** (the prover alone also ran at 64 + 64). Every
-  figure above for 1,024 positions is a projection.
+- **Nothing above 64 + 64 has run end to end** (with the compiler: 32 + 32, and the prover alone at
+  64 + 64). Every figure above for 1,024 positions is a projection, except the generator's time and
+  memory.
 - The proof size and the disk use at 1,024 positions.
 - Memory as a cgroup counts it (which includes page cache). Only the process's resident set was
   measured; the prover and verifier read large files, so the two can differ widely.
-- The parameter set F63 (`ε = 2^−40`). It is implemented, but only F47 was run.
+- The parameter set F63 (`ε = 2^−40`). Its proofs were accepted at sizes up to
+  32 + 32, but its time and memory were not measured.
 
 ## Licence
 

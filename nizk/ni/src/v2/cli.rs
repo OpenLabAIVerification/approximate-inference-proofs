@@ -150,6 +150,40 @@ pub fn resolve_matrices(mode: MatricesMode, shape: Option<&Path>, data_dir: &Pat
     }
 }
 
+/// The verifier's `--matrices` and `--shape` for an instance with templates, before it is loaded:
+/// the default reads the description (`"matrices": "templates"` in the report), whatever lies in the
+/// default place of a shape record; a record given, or the stream asked for, is refused.
+/// `--matrices memory` is decided once the instance is loaded ([`memory_with_templates`]).
+pub fn verify_templates_check(mode: MatricesMode, shape: Option<&Path>) -> Result<(), String> {
+    match (mode, shape) {
+        (MatricesMode::Stream, _) => Err(format!("--matrices stream: {}", format::NO_SHAPE_RECORD)),
+        (_, Some(_)) => Err(format!("--shape: {}", format::NO_SHAPE_RECORD)),
+        _ => Ok(()),
+    }
+}
+
+/// `ni-verify --matrices memory` on a loaded instance: refused when it has no matrix files.
+fn memory_with_templates(mode: MatricesMode, inst: &Instance) -> Result<(), String> {
+    if mode == MatricesMode::Memory && inst.no_remainder {
+        return Err("--matrices memory: this instance has no matrix files (templates, remainder none)".into());
+    }
+    Ok(())
+}
+
+/// What `ni-prove` can do with an instance with templates: the lean prover and the S-only mode, with
+/// the rows made from the templates (the default), or on the matrices that the templates expand to in
+/// memory when `--matrices memory` asks for it.
+pub fn prove_templates_check(args: &V2Args, pa: &V2ProverArgs, lean: bool) -> Result<(), String> {
+    verify_templates_check(pa.matrices, pa.shape.as_deref())?;
+    if !lean || pa.cheat != Cheat::None {
+        return Err("an instance with templates is proved by the lean prover only: --prover reference (BITZ_LEAN=0) and --cheat are refused".into());
+    }
+    if args.reference_paths {
+        return Err("--reference-paths reads the instance's own matrices: it is refused for an instance with templates".into());
+    }
+    Ok(())
+}
+
 /// Which prover `ni-prove` (protocol v2) runs (`--prover`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum ProverKind {
@@ -239,6 +273,10 @@ pub fn resolve_paths(model: &str, data_dir: &Path, out: &Path, args: &V2Args, pa
         },
     };
     let dir = data_dir.join(model);
+    let templates = format::has_templates(&dir);
+    if templates {
+        prove_templates_check(args, pa, lean.is_some())?;
+    }
     let eligible = if !super::format::is_format_dir(&dir) {
         Err("the instance is a v1 export (only an instance directory streams)".to_string())
     } else if lean.is_none() {
@@ -248,13 +286,17 @@ pub fn resolve_paths(model: &str, data_dir: &Path, out: &Path, args: &V2Args, pa
     } else {
         Ok(())
     };
-    let (matrices, shape, matrices_from, note) = resolve_matrices(pa.matrices, pa.shape.as_deref(), data_dir, model, eligible);
+    let (matrices, shape, matrices_from, note) = if templates && pa.matrices == MatricesMode::Auto {
+        (MatricesMode::Auto, None, "the instance's templates", None)
+    } else {
+        resolve_matrices(pa.matrices, pa.shape.as_deref(), data_dir, model, eligible)
+    };
     notices.extend(note);
     let limit = bitz::gkr::memory_limit();
     let json = json!({
         "prover": if lean.is_some() { "lean" } else { "reference" }, "lean_j": lean, "prover_from": lean_from,
         "w_store": if store.is_some() { "disk" } else { "memory" }, "w_scratch": store.as_ref().map(|c| c.dir.display().to_string()), "w_store_from": store_from,
-        "matrices": match matrices { MatricesMode::Stream => "stream", _ => "memory" }, "shape": shape.as_ref().map(|s| s.display().to_string()), "matrices_from": matrices_from,
+        "matrices": match matrices { MatricesMode::Stream => "stream", MatricesMode::Memory => "memory", MatricesMode::Auto => "templates" }, "shape": shape.as_ref().map(|s| s.display().to_string()), "matrices_from": matrices_from,
         "gkr_bound": match &bound { bitz::gkr::Bound::Default => "n′ (off)".to_string(), bitz::gkr::Bound::MaxLog(m) => format!("{m}"),
                                     bitz::gkr::Bound::TargetGib(g, _) => format!("target {g} GiB"), bitz::gkr::Bound::Auto => format!("auto ({} × the memory limit)", bitz::gkr::AUTO_FRACTION) },
         "gkr_bound_from": bound_from,
@@ -316,7 +358,8 @@ pub struct V2ProverArgs {
     /// in five streamed passes; no CSR is built; the lean prover only). The default auto
     /// streams whenever a record is available (--shape, or <data-dir>/shape/shape.json) and the run
     /// can stream (an instance directory, the lean prover, no --s-only, no --reference-paths), and
-    /// otherwise reads them into memory with a notice.
+    /// otherwise reads them into memory with a notice. For an instance with templates auto makes the
+    /// rows from the templates in every pass, and memory expands the templates first (the reference).
     #[arg(long, value_enum, default_value_t = MatricesMode::Auto)]
     pub matrices: MatricesMode,
     /// v2: the shape directory (or its shape.json) that ni-v2-shape made for this
@@ -355,7 +398,7 @@ fn instance_json(inst: &Instance) -> Value {
     let oracle = |p: &bitz::typed::Params| json!({"b": p.b, "n_used": p.n_used, "k": p.k, "F": p.f_bits, "theta_split": p.split.text(),
         "r1": p.r1, "r2": p.r2, "c": p.c, "L": p.l, "grind1": p.grind1, "ligerito_levels": p.lig.levels, "ligerito_queries": p.lig.queries});
     let supports: usize = inst.prod.iter().map(|b| [&b.left, &b.right].iter().filter(|f| matches!(f, Factor::Committed { support: Some(_), .. })).count()).sum();
-    json!({
+    let mut out = json!({
         "F_x": g.f_x, "F_theta": g.f_theta, "F_c": g.f_c, "F_g": g.f_g(), "r_0": inst.r0(),
         "eps": inst.par.eps.to_f64(), "eps_log2": inst.par.eps.to_f64().log2(),
         "m": inst.m(), "m_ex": inst.m_ex(), "s": inst.s,
@@ -374,7 +417,15 @@ fn instance_json(inst: &Instance) -> Value {
             "R_w_log2": inst.par.b_w as i64 - 1 - g.f_x as i64})),
         "theta": oracle(&inst.theta.params), "theta_dummy": inst.theta.dummy, "cm": hex(&inst.theta.cm),
         "w": oracle(&inst.w),
-    })
+    });
+    if !inst.templates.is_empty() {
+        let ts = &inst.templates;
+        out["templates"] = json!({"count": ts.len(), "remainder": if inst.no_remainder { "none" } else { "files" },
+            "row_kinds": ts.iter().map(|t| t.rows.len()).sum::<usize>(), "column_kinds": ts.iter().map(|t| t.cols.len()).sum::<usize>(),
+            "local_entries": ts.iter().map(|t| t.entries.len()).sum::<usize>(), "item_1b_bytes": super::tmpl::enc(ts).len(),
+            "evaluation_bound": super::tmpl::bound(ts, &inst.template_bounds(&[], &[], &[])) as u64});
+    }
+    out
 }
 
 /// The values that docs/PROTOCOL.md marks "[printed by the run]" (§0.4, §2.1,
@@ -476,7 +527,17 @@ pub fn prove_format(dir: &Path, pa: &V2ProverArgs, knobs: &Knobs) -> Result<Outp
     }
     // With BITZ_LEAN=1 the owned form, so that the lean prover can drop the matrices and
     // convert f in place; otherwise the call as before.
-    let core = if super::lean::config()?.is_some() {
+    let core = if !l.instance.templates.is_empty() {
+        let j = super::lean::config()?.ok_or("an instance with templates is proved by the lean prover only (the default, --prover lean or BITZ_LEAN=1)")?;
+        if pa.matrices == MatricesMode::Memory {
+            let t = Instant::now();
+            let mats = super::tmpl::expand(&l.instance)?;
+            tm.push("expand the templates", t);
+            super::lean::prove_expanded(super::lean::InstIn::Owned(&mut l.instance), &mats, &st, super::lean::FIn::Owned(f), &theta, knobs, &mut tm, j)?
+        } else {
+            super::lean::prove_templates(super::lean::InstIn::Owned(&mut l.instance), &st, super::lean::FIn::Owned(f), &theta, knobs, &mut tm, j)?
+        }
+    } else if super::lean::config()?.is_some() {
         super::prover::prove_core_owned(&mut l.instance, &st, f, &theta, knobs, &mut tm)?
     } else {
         prove_core(&l.instance, &st, &f, &theta, knobs, &mut tm)?
@@ -582,7 +643,7 @@ pub fn prove_main(model: &str, data_dir: &Path, out: &Path, args: &V2Args, pa: &
         if !format::is_format_dir(&dir) || args.refuse_for_format().is_err() || knobs.cheat != Cheat::None || pa.no_exact_abort || knobs.claim_s.is_some() {
             abort("--s-only is for an instance directory (docs/FORMAT.md), with no run-parameter option and no test knob".into());
         }
-        match super::sonly::run(&dir, pa.witness.as_deref(), pa.statement.as_deref(), zero_rows, pa.s_only_residuals.as_deref()) {
+        match super::sonly::run(&dir, pa.witness.as_deref(), pa.statement.as_deref(), zero_rows, pa.s_only_residuals.as_deref(), pa.matrices == MatricesMode::Memory) {
             Ok(mut v) => {
                 v["model"] = json!(model);
                 v["protocol"] = json!("v2");
@@ -855,16 +916,25 @@ pub fn verify_main_with(model: &str, data_dir: &Path, input: &Path, prompt: Opti
     } else {
         Ok(())
     };
-    let (matrices, shape, _, note) = resolve_matrices(va.matrices, va.shape.as_deref(), data_dir, model, eligible);
+    // An instance with templates: the description is the matrices. No shape record is looked for.
+    let templates = format::has_templates(&data_dir.join(model));
+    let refused = if templates { verify_templates_check(va.matrices, va.shape.as_deref()).err() } else { None };
+    let (matrices, shape, note) = if templates {
+        (va.matrices, None, None)
+    } else {
+        let (matrices, shape, _, note) = resolve_matrices(va.matrices, va.shape.as_deref(), data_dir, model, eligible);
+        (matrices, shape, note)
+    };
     if let Some(n) = note {
         eprintln!("ni-verify: {n}");
     }
     let va = &V2VerifyArgs { matrices, shape, ..va.clone() };
-    if va.matrices == MatricesMode::Memory && va.shape.is_none() && !va.report_values {
+    if !templates && va.matrices == MatricesMode::Memory && va.shape.is_none() && !va.report_values {
         verify_main(model, data_dir, input, prompt, args);
     }
     let mode = match va.matrices {
         MatricesMode::Stream => "stream",
+        MatricesMode::Auto if templates => "templates",
         _ => "memory",
     };
     let reject = |e: String, inst: Option<&Instance>| -> ! {
@@ -875,6 +945,9 @@ pub fn verify_main_with(model: &str, data_dir: &Path, input: &Path, prompt: Opti
         println!("{v}");
         std::process::exit(1);
     };
+    if let Some(e) = refused {
+        reject(e, None);
+    }
     super::fast::set_reference(args.reference_paths);
     let dir = data_dir.join(model);
     let (inst, sh, load_s, rec_s, rest) = match va.matrices {
@@ -883,7 +956,12 @@ pub fn verify_main_with(model: &str, data_dir: &Path, input: &Path, prompt: Opti
                 reject("--shape is for --matrices stream".into(), None);
             }
             match load_for_verifier(model, data_dir, input, prompt, args) {
-                Ok((inst, load_s, rest)) => (inst, None, load_s, None, rest),
+                Ok((inst, load_s, rest)) => {
+                    if let Err(e) = memory_with_templates(va.matrices, &inst) {
+                        reject(e, Some(&inst));
+                    }
+                    (inst, None, load_s, None, rest)
+                }
                 Err(e) => reject(e, None),
             }
         }
@@ -960,6 +1038,9 @@ pub fn tamper_main(model: &str, data_dir: &Path, input: &Path, prompt: Option<&P
         Ok(x) => x,
         Err(e) => fail(e),
     };
+    if !inst.templates.is_empty() {
+        fail("ni-tamper does not take an instance with templates".into());
+    }
     let (st, proof, bytes) = match rest {
         Ok(x) => x,
         Err(e) => fail(e),

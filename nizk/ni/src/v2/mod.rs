@@ -40,9 +40,10 @@
 //! makes S). `--matrices memory` holds the matrices in memory instead.
 //!
 //! The lean prover: [`matsrc`], the six matrices as the lean prover ([`lean`], the default) reads them,
-//! behind one source with two implementations: the instance's CSRs (`--matrices memory`) and the
+//! behind one source with three implementations: the instance's CSRs (`--matrices memory`), the
 //! compact files of a shape record streamed in five passes (`ni-prove --matrices stream --shape S`),
-//! with every proof byte unchanged.
+//! with every proof byte unchanged, and [`matgen`], the rows made from an instance's templates (the
+//! default for an instance with templates).
 
 pub mod budget;
 pub mod claims;
@@ -59,6 +60,7 @@ mod tests_b4a;
 #[cfg(test)]
 mod tests_b4ap;
 pub mod margin;
+pub mod matgen;
 pub mod matsrc;
 pub mod oracle;
 pub mod place;
@@ -69,6 +71,8 @@ pub mod sonly;
 pub mod stream;
 pub mod sumcheck;
 pub mod tamper;
+pub mod template;
+pub mod tmpl;
 pub mod verifier;
 
 #[cfg(test)]
@@ -85,3 +89,11 @@ mod tests_v6;
 mod tests_b1;
 #[cfg(test)]
 mod tests_b3;
+#[cfg(test)]
+mod tests_template;
+#[cfg(test)]
+mod tests_tmpl;
+#[cfg(test)]
+mod tests_tmpl_fuzz;
+#[cfg(test)]
+mod tests_matgen;

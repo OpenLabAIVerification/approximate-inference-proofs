@@ -4,7 +4,7 @@
 
 The byte layouts of the files that `docs/PROTOCOL.md` (cited here as "PROTOCOL.md §n") leaves to
 the implementation. Implemented by the loader (`nizk/ni/src/v2/format.rs`), the compiler
-(`circuit/v2/`) and the executor (`ni-v2-witness`).
+(`circuit/v2/`), the generator (`circuit/v3/`, §14) and the executor (`ni-v2-witness`).
 
 **Sources.** PROTOCOL.md §3 (the instance: grids, columns, placements, product and rounding blocks,
 the weight layout, public values), §4.8 (the digest) and §6.1 (`serialize(params)`).
@@ -43,7 +43,7 @@ or for convenience only, and two files that differ only there describe the same 
 | `diag/…` | anyone | nobody | no |
 
 The verifier reads `instance.json`, the six matrix files and the pin record, and nothing else from
-the instance directory. It reads `statement.bin` and `proof.bin` from the proof's directory.
+the instance directory. With `templates` and `"remainder": "none"` (§14) there are no matrix files. It reads `statement.bin` and `proof.bin` from the proof's directory.
 
 **Binaries.** `ni-prove --protocol v2 --data-dir D --model M --out O`, `ni-verify --protocol v2
 --data-dir D --model M --in O` and `ni-tamper --protocol v2 …` take the instance directory
@@ -92,6 +92,8 @@ for three micro-benchmarks.
 | `products` | the product block descriptors, in the order `p = 0, 1, …`, §5 | item 3 |
 | `rounding` | the rounding block descriptors, §6 | item 4 |
 | `kappa` | `κ`; the loader recomputes it and refuses a mismatch | item 5 |
+| `margin` | optional: the margin block ("Changes", 2026-12-16) | item 4b |
+| `templates` | optional: the entries of the six matrices as templates, §14 | item 1b |
 
 There are no v1 blocks with a public matrix in v2's compiler output: item 2 is always the count
 `0`, and the format has no field for them.
@@ -102,7 +104,8 @@ There are no v1 blocks with a public matrix in v2's compiler output: item 2 is a
 directly (no class file). A row's index in its structure is its rank among the
 rows of its class in the compiler's order, with zero rows inserted wherever a block needs
 alignment (PROTOCOL.md §1.1, §3.3). The rows of the rounding blocks (§6) are rows of the approximate structure
-with no explicit entry. Padding to `2^s` rows is implicit: `rows` is the unpadded count.
+with no explicit entry, and so are the rows of a template (§14), in either structure. Padding to `2^s` rows
+is implicit: `rows` is the unpadded count.
 
 | offset | field |
 |---|---|
@@ -327,6 +330,7 @@ encoding of PROTOCOL.md §4.8 with items 2–5 filled in:
 | item | fields |
 |---|---|
 | 1 | the six matrix digests `A, B, C, Aex, Bex, Cex`, each `SHA-256(F("matrix-v2") ‖ F(label) ‖ F(rows) ‖ F(2^k) ‖ F(nnz) ‖ F(entries))`, an entry being `row u64 ‖ col u64 ‖ numerator i128`, canonical order |
+| 1b | the templates, only when the instance has them: §14.2 |
 | 2 | `F(0)` (no §3.1 block) |
 | 3 | `F(P)`; per block `p = 0 … P−1`: `F(M) F(K) F(N)`, then the left factor, the right factor, then the block's placement |
 | 4 | `F(number of rounding blocks)`; per block: `F(p)`, the row placement, `F(g as i128)`, `F(0)` or `F(1)` and then the bias placement, the `Ŷ` placement |
@@ -355,9 +359,10 @@ refusal with a message naming the field.
 
 1. **Parse.** Tags and version; every key known and every required key present; integers in
    range for their type (`g` and the `in` values fit an `i128`); `inner` is `row` or `col`; kinds
-   and rule names are known (`theta`, `w`, `public`; `onehot-rows`, `onehot-cols`; `tril`).
+   and rule names are known (`theta`, `w`, `public`; `onehot-rows`, `onehot-cols`; `tril`). The templates:
+   P1 to P6 of §14.3.
 2. **Matrix files.** Magic, version, label, `rows` equal to `structures`, every `row < rows`,
-   every `col < 2^k`; canonical form.
+   every `col < 2^k`; canonical form. Skipped when the templates leave no remainder.
 3. **Weight pin.** As §8; the dummy's parameters, or the record's re-derived shape and `cm`.
 4. **`assert_parameters()`** (PROTOCOL.md §3.11):
    - sizes `m, m_ex, n ≤ 2^32`, `s ≥ 1`, `κ ≤ 32` (explicit), `kappa` equal to the recomputed
@@ -379,7 +384,8 @@ refusal with a message naming the field.
    - supports: on committed factors only; rule `tril`; `−R ≤ d ≤ C`; not the whole rectangle;
    - public rules: `count` equals `R` (`onehot-rows`) or `C` (`onehot-cols`); `first + count` at
      most `len(prompt) + reply_len`;
-   - `param` names against the pin record's layout table, when both exist.
+   - the templates, after everything else in this list: T1 to T7 of §14.3;
+   - `param` names against the pin record's layout table, when both exist (T8 for a template's).
 5. **The error budget** of PROTOCOL.md §6.8 (every row `≤ 2^{−100}` after grinding).
 6. **The statement** (§9), with the format check and the token ranges.
 
@@ -417,6 +423,215 @@ refusal with a message naming the field.
   base + p]`; the right factor `onehot-cols` (`first = len(prompt)`, `count = n_dec`,
   `stride = 50257`); rounding block `g = D_c`, no bias, `u` in `W`. `tokens.reply_len = n_dec`.
 - **Public:** the `one` segment only; `out` empty (PROTOCOL.md §3.8, §3.10).
+
+## 14. Templates
+
+An instance can describe the entries of the six matrices by **templates** instead of listing them: a
+template states the rows of one gadget once, for a symbolic element, with the indices it repeats over
+and the address of every row and column. GPT-2 has 98 templates. The verifier evaluates them in closed
+form and never writes out the entries. PROTOCOL.md specifies them: the meaning in §3.12, the checks in
+§3.11, the evaluation in §4.7.5 and the digest item in §4.8; this section gives the file form and the bytes. **An instance without the key `templates` is read, hashed and proved exactly as
+the sections above say.**
+
+### 14.1 The key `templates`
+
+```json
+"templates": {
+ "remainder": "none",
+ "list": [
+  {"name": "/h.0/attn/Softmax", "axes": [12], "pair": {"R": 8, "C": 8, "d": 0, "inner": "row"},
+   "rows": [
+    {"name": "softmax input link", "structure": "approx", "at": {"mode": "packed", "B": 24608, "strided": [[0, 36]]}},
+    {"name": "scale factor sum", "structure": "approx", "at": {"mode": "digits", "B": 28928, "strided": [], "digits": [[1, 0], [0, 3]]}}],
+   "cols": [
+    {"name": "/h.0/attn/MatMul_output_0", "space": "w", "at": {"mode": "packed", "B": 49184, "strided": [[0, 36]]}},
+    {"name": "1", "space": "one"}],
+   "entries": [["B", 0, 1, "37778931862957161709568"], ["C", 0, 0, "37778931862957161709568"]]}]}
+```
+
+(Two of the row kinds and two of the column kinds of one template, GPT-2 as 5 + 3.)
+
+| key | meaning | bound (item 1b) |
+|---|---|---|
+| `remainder` | `"none"`: the six explicit matrices have no entry, and no matrix file is opened. `"files"`: the entries outside the templates are in `A.bin` … `Cex.bin` (§3) | no; item 1 is |
+| `list` | the templates, at least one | the count and the order |
+| `name` (of a template, a row kind, a column kind) | for messages; optional | no |
+| `axes` | the extents `N_a ≥ 1` of the template's axes | yes |
+| `pair` | `null`, or `R`, `C`, `d` and `inner` (`"row"` or `"col"`): two more coordinates `i ∈ [R]` and `j ∈ [C]`, with the support `{(i, j) : j ≤ i + d}`. The key is required | yes |
+| `rows` | the row kinds: `structure` (`"approx"` or `"exact"`) and the address `at` | yes |
+| `cols` | the column kinds: `space` (`"w"`, `"theta"` or `"one"`) and, for the first two, the address `at` in that oracle's block | yes |
+| `cols[].param` | optional, `theta` only: the model parameter (a vector) that the kind reads, checked against the pin record | no |
+| `entries` | the local entries `[matrix, row kind, column kind, g]`: `"A"`, `"B"` or `"C"`, two indices into `rows` and `cols`, and the numerator `g` over `D_c`, a decimal string | yes |
+
+- **A coordinate is a number:** the index of an axis, or, with `n` axes, `n` for `i` and `n + 1` for `j`.
+- **The matrix is `A`, `B` or `C` for an exact row too:** the row kind's `structure` says whether it is
+  `A` or `Aex`.
+- Unknown keys are refused at every level.
+
+**An address** gives a position for every value of its coordinates. It has a base `B`, a list
+`strided` of pairs `[coordinate, λ]`, and one of two modes:
+
+| `mode` | further key | position at the index `t` |
+|---|---|---|
+| `"digits"` | `digits`, a list of pairs `[coordinate, p]`, possibly empty | `B + Σ λ·t_coordinate + Σ 2^p·t_coordinate` |
+| `"packed"` | none | `B + Σ λ·t_coordinate + δ(i, j)` |
+
+`δ(i, j)` is the position that `dyadic-tril(R, C, d, inner, tau = 0, B = 0)` gives ("Changes",
+2026-12-19), with the pair's four parameters.
+
+**The meaning of a local entry** `[M, r, c, g]`. Take every value of the coordinates that the address
+of `r` or the address of `c` reads, each coordinate once; when `i` and `j` are both read, only those with
+`j ≤ i + d`. For each, the matrix `M` of `r`'s structure has the entry `g/D_c`
+- in the row that `r`'s address gives,
+- in the column `c*_⋆·2^{k_⋆}` + (the position that `c`'s address gives), `⋆` being `w` or `theta`, or in the
+  column `c_one` for the space `one`.
+
+So one local entry can be a row that reads one value, a sum over an axis or over the keys of a query,
+or one value read by many rows. **The six matrices are the remainder plus the local entries of all
+templates.** The checks of §14.3 ensure that no position is written twice.
+
+### 14.2 Item 1b, byte for byte
+
+A framed item of its own between items 1 and 2 of §11, present only when the key `templates` is. The
+fields are framed as in §11: `F(x)` is the length of `x` as a `u64`, then `x`; an integer is a `u64`, `d` an
+`i64`, `g` an `i128`, all little-endian.
+
+```
+F("templates-v1") F(number of templates)
+per template:
+  F(number of axes)          per axis:         F(N_a)
+  F(0)   or   F(1) F(R) F(C) F(d as i64) F(inner)                         inner: 0 row, 1 col
+  F(number of row kinds)     per row kind:     F(structure) address       structure: 0 approx, 1 exact
+  F(number of column kinds)  per column kind:  F("w") address   or   F("theta") address   or   F("one")
+  F(number of entries)       per entry:        F(matrix) F(row kind) F(column kind) F(g as i128)
+                                                                          matrix: 0 A, 1 B, 2 C
+address:
+  F(mode) F(B) F(number of strided coordinates)  per pair:  F(coordinate) F(λ)      mode: 0 digits, 1 packed
+  then, in the mode digits only,
+  F(number of digits)                            per pair:  F(coordinate) F(p)
+```
+
+- **Item 1** then has the six digests of the remainder's lists, with the row counts `m` and `m_ex`. With
+  `"none"` they are the digests of six lists with no entry, so `"none"` and `"files"` with six empty files are
+  the same statement.
+- **Size for GPT-2:** 417,928 bytes, and 417,816 with a reply of one token. An independent Python
+  implementation gives the same bytes.
+- **Templates and explicit files of the same matrices are two statements** with two digests: a proof for
+  one is rejected for the other.
+
+### 14.3 The refusals, in order
+
+All come before the transcript, in the prover and the verifier.
+
+**While the file is parsed** (§12 step 1), template by template:
+
+| | refused |
+|---|---|
+| P1 | an unknown or missing key, a value of the wrong type or out of its type's range |
+| P2 | an empty `list` |
+| P3 | a `remainder` other than `"none"` and `"files"` |
+| P4 | an unknown `structure`, `space`, `mode`, `inner` or matrix |
+| P5 | `at` on a kind of space `one`, or missing on another; `digits` in the mode `packed`, or missing in the mode `digits`; `param` on a kind that is not `theta` |
+| P6 | a numerator that is not a decimal `i128` |
+
+**At the end of `assert_parameters()`** (§12 step 4), after every other check in it. Each group runs over
+all templates before the next group starts. The width of an address is `s` for a row (`2^s` is the padded
+number of rows), `k_w` or `k_θ` for a column.
+
+| | rule |
+|---|---|
+| T1 shape | every extent is at least 1; the pair has `d = 0` (no other `d` is implemented), a support that is not the whole rectangle and has at most `2^32` entries; every coordinate exists and occurs once in an address; `i` and `j` are never strided; the strided coordinates are in increasing order, with `λ ≥ 1`; the shifts are strictly increasing and below the width; the mode `packed` needs a pair; at most one column kind of space `one`; at least one entry; the entries' kinds exist; the entries are strictly sorted by (matrix, row kind, column kind); `g ≠ 0` and `\|g\| ≤ 2^96` |
+| T2 limits | the two implementation limits of §14.4 |
+| T3 no carry | for every value of the strided coordinates, with `b = B + Σ λ·t`. Digits: `b` is below `2^width`, and for each digit, whose field reaches from its shift to the next digit's shift (the last one's to the width), the field's value in `b` plus the coordinate's extent is at most 2 to the field's length. Packed: `b` is a multiple of `2^{a_max}` (the largest `a` of the rule's pieces) and `b` plus the size of the support is at most `2^width` |
+| T4 injective | in increasing order of `λ`, each strided coordinate of extent at least 2 has a `λ` of at least the span of what precedes it. The span starts at `1 + Σ 2^p·(N − 1)` over the digits (packed: the size of the support) and grows by `λ·(N − 1)` |
+| T5 ranges | the largest row is below `m` (`m_ex` for an exact kind); the largest position is below `n_w^used` or `n_θ^used` |
+| T6 rows | in each structure, the ranges of all row kinds of all templates are disjoint, and none contains a rounding row, a margin row, or a row in which the remainder has an entry |
+| T7 columns | in one template, the ranges of the column kinds of one space are disjoint; none of space `w` contains a margin value |
+
+**After `assert_parameters()`**, with the other `param` checks and when the pin record has a layout table:
+
+| | rule |
+|---|---|
+| T8 parameters | a kind with a `param` starts at that vector's offset and stays inside its run |
+
+- A **range** is the interval from the smallest to the largest value of an address over all values of its
+  coordinates, so it also reserves the gaps between the values. For an address in the mode `digits` that
+  reads both `i` and `j`, it is taken over all of `[R] × [C]`.
+- All sums and products are computed in 128 bits with overflow checks: a base or a stride near `2^64` is
+  refused, never wrapped.
+- **What the loader cannot check** (the generator's duty): that a kind addresses the tensor that the gadget
+  means.
+
+### 14.4 The two implementation limits
+
+| limit | on |
+|---|---|
+| `2^20` | the number of values of the strided coordinates of one address |
+| `2^36` | an upper bound on the multiplications of the verifier's evaluation of all templates |
+
+- Checked in this order, before the loops they bound. They are not part of the statement or of the digest.
+- **The bound**, with `w = max(s, k)`: two multiplications per local entry, plus, for every distinct pair of
+  a row kind and a column kind that has an entry, the number of values of the coordinates strided in
+  either address, times
+  - `20·w` if both addresses are packed;
+  - `4·s` for a packed row and the column `one`;
+  - `J·(f·(20·w + 1) + s + k)` otherwise, `f` being the number of other coordinates that the two addresses
+    read, and `J` the number of pieces of the pair's rule if `i` and `j` are both among them, else 1.
+- GPT-2 with 1,024 tokens needs 1,024 and 2,401,720,020 (about `2^31.2`).
+- **Not counted:** cutting a pair's support into the pieces of its rule, which the checks and every evaluation do once per
+  template with a pair, so a description of very many templates, each with a large pair, costs time that neither
+  limit bounds.
+
+### 14.5 What the generator emits for GPT-2
+
+`python3 -m script.generate` (`circuit/v3/`, docs/OPTIONS.md) writes `instance.json` with `"remainder": "none"`,
+and no matrix file. The other keys are the ones the compiler writes for the packed form of §13.
+
+- **Templates,** in this order: per layer `ln_1`, `ln_1/output`, `Softmax`, `ln_2`, `ln_2/output`, `Div`, `Erf`, `Mul`,
+  then `ln_f` and `ln_f/output`. In all 584 row kinds, 1,118 column kinds and 2,754 local entries.
+- **`W`:** every value keeps the range that the compiler gives it; inside some ranges the order changes. With
+  `T` tokens, `μ = log₂ T` and `λ = T(T+1)/2`, a value indexed by a feature `d` and a token `t` is at
+  `(base + d)·2^μ + t`, one per head `h` and kept pair `(i, j)` at `B + λ·h + δ(i, j)`, one per head and query
+  `i` at `(base + h)·2^μ + i`.
+- **Rows:** one range per row kind, in the same forms, node after node. The output rows of the last
+  LayerNorm are at `(base + d)·2^ν + r`, with `2^ν` the length of the reply, or at `B + 768·r + d` when that
+  length is not a power of two. A coordinate of extent 1 is left out.
+- So the matrices are the compiler's up to a permutation of rows and of positions in `W`, and the two
+  instances are two statements.
+- `T` must be a power of two from 2 to 1,024.
+
+## 15. `exec.json`, version 2
+
+The generator's inputs for the executor `ni-v2-witness`: `exec/primary_model.onnx` and `exec/exec.json`.
+Neither is bound, and the prover and the verifier read neither. Version 1, with the file
+`witness_map.bin`, is what the compiler writes ("Changes", 2026-12-16); the executor reads both.
+
+| key | meaning |
+|---|---|
+| `format`, `version` | `"spain-v2-exec"`, `2` |
+| `model` | a label |
+| `n_exec`, `n_exec_executor` | the number of values with and without the derived ones |
+| `n_w_used` | `n_w^used` |
+| `inputs`, `tokens`, `input_file` | the model's inputs, as in version 1 |
+| `outputs` | the model's outputs in its order: `name`, `kind` (`"primary"`: every output is committed), **`len`** and **`place`** |
+| `derived` | the values computed from the outputs (the selected logits, the margin values), as in version 1, each with **`place`**; their length is `count` |
+| `onehot_first` | the softmax indicators, as in version 1 |
+
+**`place`** is the rule that gives the position in `W` of the value with index `e` of that tensor. It replaces
+`witness_map.bin`, which would take 22 GB at 1,024 tokens.
+
+| `rule` | further keys | position |
+|---|---|---|
+| `seq` | `base` | `base + e` |
+| `tm` | `base`, `rows`, `cols`, `a` | `e = r·cols + c`: `base + c·2^a + r` |
+| `dm` | `base`, `rows`, `cols`, `a` | `e = r·cols + c`: `base + r·2^a + c` |
+| `window` | `base`, `heads`, `rows`, `cols`, `a` | `e = (h·rows + i)·cols + j`: `base + (h·cols + j)·2^a + i` |
+| `ptril` | `base`, `heads`, `n`, `stride`, `inner` | `e = (h·n + i)·n + j`: `base + stride·h + δ(i, j)`; none for `j > i` |
+
+**The executor refuses:** another version; lengths that do not add up to `n_exec`; a length that is not its
+rule's; a rule that puts two values on one position; a range past `n_w^used`; two ranges that meet; and, at
+run time, an output whose length is not `len`. The reference executor (`--executor reference`) reads
+`witness_map.bin` in both versions; the generator writes that file with `--map-file`.
 
 ## Changes
 
@@ -749,3 +964,13 @@ verifier and a prover that stream the matrices (PROTOCOL.md, "Implementation cho
   six files are streamed once; each file's SHA-256, computed in that pass, must be the record's
   before any of the six values is compared with the proof's: a value is used only once its file is
   known to be the record's.
+
+**2026-12-23 (templates).** One optional key of `instance.json`, one digest item and a second version of
+`exec.json`. **An instance without the key `templates` keeps every byte:** its digest, its proofs, its files.
+- §14 is new: the key `templates`, item 1b, the refusals and their order, the two implementation limits,
+  and what the generator emits. §15 is new: `exec.json`, version 2.
+- §1, §2, §3, §11 and §12 point to them.
+- §12, a correction: the loader reads the weight pin (step 3) before the matrix files (step 2). It always
+  did; the order only decides which message a file with two faults gives.
+- The shape directory ("Changes", 2026-12-20): an instance with templates has none. `ni-v2-shape`, `--matrices
+  stream` and `--shape` refuse it.

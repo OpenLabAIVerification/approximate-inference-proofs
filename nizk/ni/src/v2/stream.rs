@@ -1465,7 +1465,12 @@ impl ShapeStream {
 
     /// The record against a loaded instance (before the transcript): the width, the row counts,
     /// and the frame its matrix checks were made against.
+    ///
+    /// An instance with templates has no record: the frame does not know the templates' rows.
     pub fn check_instance(&self, inst: &Instance) -> Result<(), String> {
+        if !inst.templates.is_empty() || inst.no_remainder {
+            return Err(format!("shape record: {}", format::NO_SHAPE_RECORD));
+        }
         let r = &self.rec;
         if r.k != inst.layout.k || r.width != 1u64 << inst.layout.k || r.m != inst.m() as u64 || r.m_ex != inst.m_ex() as u64 {
             return Err(format!(

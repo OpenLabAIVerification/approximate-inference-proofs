@@ -19,6 +19,8 @@ use super::margin::MarginBlock;
 use super::oracle::{ThetaOracle, ThetaPin};
 use super::place::{DyadicTril, Inner, Piece, Placement, Support};
 use super::prod::{Factor, ProdBlock, PublicRule, RoundBlock};
+use super::template::{Address, Class, ColKind, Coord, Form, LocalEntry, Mat, Pair, RowKind, Template};
+use super::tmpl::{self, Names};
 
 pub const FORMAT_TAG: &str = "spain-v2-instance";
 pub const FORMAT_VERSION: u32 = 1;
@@ -226,6 +228,75 @@ struct FileJ {
     kappa: u64,
     /// Optional: the margin block. An instance without the key has none.
     margin: Option<MarginJ>,
+    /// Optional: the templates (docs/PROTOCOL.md §3.12). An instance without the key has none, and is v2's.
+    templates: Option<TemplatesJ>,
+}
+
+/// The templates: whether the six matrix files hold a remainder, and the list. A coordinate is
+/// written as the digest writes it: the index of an axis, then `i`, then `j`. Names are for
+/// messages only.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TemplatesJ {
+    remainder: String,
+    list: Vec<TemplateJ>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TemplateJ {
+    name: Option<String>,
+    axes: Vec<u64>,
+    /// `null` for none; the key is required.
+    #[serde(deserialize_with = "required")]
+    pair: Option<PairJ>,
+    rows: Vec<RowKindJ>,
+    cols: Vec<ColKindJ>,
+    /// `[matrix, row kind, column kind, numerator over D_c as a decimal string]`.
+    entries: Vec<(String, usize, usize, String)>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PairJ {
+    #[serde(rename = "R")]
+    r: u64,
+    #[serde(rename = "C")]
+    c: u64,
+    d: i64,
+    inner: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RowKindJ {
+    name: Option<String>,
+    structure: String,
+    at: AddressJ,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ColKindJ {
+    name: Option<String>,
+    space: String,
+    at: Option<AddressJ>,
+    param: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AddressJ {
+    mode: String,
+    #[serde(rename = "B")]
+    b: u64,
+    strided: Vec<(u64, u64)>,
+    digits: Option<Vec<(u64, u32)>>,
+}
+
+/// An optional value whose key must be present.
+fn required<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    Option::deserialize(d)
 }
 
 fn piece(p: &PieceJ) -> Result<Piece, String> {
@@ -280,6 +351,118 @@ fn support_of(s: &SupportJ, what: &str) -> Result<Support, String> {
 
 fn i128_of(s: &str, what: &str) -> Result<i128, String> {
     s.parse::<i128>().map_err(|_| format!("{what}: {s:?} is not a decimal integer that fits an i128"))
+}
+
+/// The templates of the file: the only parser of a description. The list it returns is the one
+/// that the digest hashes, `assert_parameters()` checks and the verifier evaluates. Refuses what
+/// cannot be written as a [`Template`]; every other rule of docs/PROTOCOL.md §3.12 and §3.11 is [`tmpl::check`]'s.
+/// Also returns the names, and whether there is no remainder.
+fn templates(j: &TemplatesJ) -> Result<(Vec<Template>, Vec<Names>, bool), String> {
+    const END: &str = "refused before the transcript";
+    if j.list.is_empty() {
+        return Err(format!("templates: an empty list (an instance without templates has no key \"templates\"); {END}"));
+    }
+    let no_remainder = match j.remainder.as_str() {
+        "none" => true,
+        "files" => false,
+        x => return Err(format!("templates: unknown remainder {x:?}; {END}")),
+    };
+    let (mut list, mut names) = (Vec::with_capacity(j.list.len()), Vec::with_capacity(j.list.len()));
+    for (nu, t) in j.list.iter().enumerate() {
+        let title = tmpl::title(nu, t.name.as_deref());
+        let n_axes = t.axes.len();
+        let pair = match &t.pair {
+            None => None,
+            Some(p) => {
+                let inner = match p.inner.as_str() {
+                    "row" => Inner::Row,
+                    "col" => Inner::Col,
+                    x => return Err(format!("{title}, pair: inner must be \"row\" or \"col\", not {x:?}; {END}")),
+                };
+                Some(Pair { r: p.r, c: p.c, d: p.d, inner })
+            }
+        };
+        let mut rows = Vec::with_capacity(t.rows.len());
+        for (r, k) in t.rows.iter().enumerate() {
+            let e = |what: String| format!("{title}, row kind {r}: {what}; {END}");
+            let class = match k.structure.as_str() {
+                "approx" => Class::Approx,
+                "exact" => Class::Exact,
+                x => return Err(e(format!("unknown structure {x:?}"))),
+            };
+            rows.push(RowKind { class, addr: address(&k.at, n_axes).map_err(e)? });
+        }
+        let mut cols = Vec::with_capacity(t.cols.len());
+        for (c, k) in t.cols.iter().enumerate() {
+            let e = |what: String| format!("{title}, column kind {c}: {what}; {END}");
+            let at = || address(k.at.as_ref().ok_or_else(|| "at missing".to_string())?, n_axes);
+            cols.push(match k.space.as_str() {
+                "w" => ColKind::W(at().map_err(e)?),
+                "theta" => ColKind::Theta(at().map_err(e)?),
+                "one" if k.at.is_some() => return Err(e("a column kind of space one has no address".into())),
+                "one" => ColKind::One,
+                x => return Err(e(format!("unknown space {x:?}"))),
+            });
+            if k.param.is_some() && k.space != "theta" {
+                return Err(e("param names a model parameter in Θ".into()));
+            }
+        }
+        let mut entries = Vec::with_capacity(t.entries.len());
+        for (i, (mat, row, col, g)) in t.entries.iter().enumerate() {
+            let mat = match mat.as_str() {
+                "A" => Mat::A,
+                "B" => Mat::B,
+                "C" => Mat::C,
+                x => return Err(format!("{title}, entry {i}: unknown matrix {x:?} (A, B or C); {END}")),
+            };
+            entries.push(LocalEntry { mat, row: *row, col: *col, g: i128_of(g, &format!("{title}, entry {i}")).map_err(|e| format!("{e}; {END}"))? });
+        }
+        list.push(Template { axes: t.axes.clone(), pair, rows, cols, entries });
+        names.push(Names {
+            template: t.name.clone(),
+            rows: t.rows.iter().map(|k| k.name.clone()).collect(),
+            cols: t.cols.iter().map(|k| k.name.clone()).collect(),
+            params: t.cols.iter().map(|k| k.param.clone()).collect(),
+        });
+    }
+    Ok((list, names, no_remainder))
+}
+
+/// [`templates`] on the object that the key `templates` holds (the tests of descriptions that
+/// come without an instance).
+#[cfg(test)]
+pub(super) fn templates_of(v: Value) -> Result<(Vec<Template>, Vec<Names>, bool), String> {
+    templates(&serde_json::from_value(v).map_err(|e| e.to_string())?)
+}
+
+/// An address of a template with `n_axes` axes (docs/PROTOCOL.md §3.12.2).
+fn address(j: &AddressJ, n_axes: usize) -> Result<Address, String> {
+    // The inverse of `tmpl::coord_number`. A number past `j`'s is an axis that does not exist.
+    let coord = |x: u64| match x.checked_sub(n_axes as u64) {
+        Some(0) => Coord::I,
+        Some(1) => Coord::J,
+        _ => Coord::Axis(x as usize),
+    };
+    let form = match (j.mode.as_str(), &j.digits) {
+        ("digits", Some(d)) => Form::Digits(d.iter().map(|(x, p)| (coord(*x), *p)).collect()),
+        ("digits", None) => return Err("digits missing".into()),
+        ("packed", None) => Form::Packed,
+        ("packed", Some(_)) => return Err("a packed address has no digits".into()),
+        (x, _) => return Err(format!("unknown address mode {x:?}")),
+    };
+    Ok(Address { base: j.b, strided: j.strided.iter().map(|(x, stride)| (coord(*x), *stride)).collect(), form })
+}
+
+/// Whether the instance directory's file has templates, for the choice of a run's mode before the
+/// instance is loaded (`super::cli`). Nothing else is read: the loader parses the file itself. A
+/// file that does not parse has none here, and the loader reports it.
+pub fn has_templates(dir: &Path) -> bool {
+    #[derive(Deserialize)]
+    struct Peek {
+        templates: Option<serde::de::IgnoredAny>,
+    }
+    let text = std::fs::read_to_string(dir.join(INSTANCE_FILE)).unwrap_or_default();
+    serde_json::from_str::<Peek>(&text).is_ok_and(|p| p.templates.is_some())
 }
 
 fn factor(f: &FactorJ, what: &str) -> Result<Factor, String> {
@@ -406,6 +589,10 @@ pub fn write_ints(path: &Path, magic: &[u8; 4], f: u32, b: u32, v: &[i128]) -> R
     std::fs::write(path, out).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The refusal of a shape record for an instance with templates: the record's frame does not
+/// know the templates' rows, and an instance without a remainder has no matrix to stream.
+pub const NO_SHAPE_RECORD: &str = "an instance with templates has no shape record";
+
 /// What the loader returns besides the instance: where its weight pin lives.
 pub struct Loaded {
     pub instance: Instance,
@@ -468,6 +655,17 @@ fn check_param(lay: &std::collections::HashMap<String, PinEntry>, name: &str, pl
     }
 }
 
+/// The `param` check of a template's `theta` kind: its range `[lo, hi]` starts at the run of that
+/// parameter, a vector, in the weight pin's layout, and stays inside it.
+fn check_template_param(lay: &std::collections::HashMap<String, PinEntry>, name: &str, lo: u64, hi: u64, what: &str) -> Result<(), String> {
+    match lay.get(name) {
+        Some(PinEntry::Vector { offset, len }) if lo == *offset && hi - lo < *len => Ok(()),
+        Some(PinEntry::Vector { offset, len }) => Err(format!("{what}: not inside the run [{offset}, {offset} + {len}) of {name} in the weight pin's layout, or not starting at {offset}")),
+        Some(PinEntry::Matrix(_)) => Err(format!("{what}: the parameter {name} is a matrix in the weight pin's layout; a column kind names a vector")),
+        None => Err(format!("{what}: the parameter {name} is not in the weight pin's layout")),
+    }
+}
+
 /// Load an instance directory (docs/FORMAT.md §12, steps 1–5).
 pub fn load(dir: &Path) -> Result<Loaded, String> {
     load_from(dir, None)
@@ -491,6 +689,10 @@ fn load_from(dir: &Path, hollow: Option<MatrixFacts>) -> Result<Loaded, String> 
     let j: FileJ = serde_json::from_str(&text).map_err(|e| format!("{INSTANCE_FILE}: {e}"))?;
     if j.format != FORMAT_TAG || j.version != FORMAT_VERSION {
         return Err(format!("{INSTANCE_FILE}: format {:?} version {}, expected {FORMAT_TAG:?} version {FORMAT_VERSION}", j.format, j.version));
+    }
+    let (tmpls, tmpl_names, no_remainder) = j.templates.as_ref().map(templates).transpose()?.unwrap_or_default();
+    if hollow.is_some() && !tmpls.is_empty() {
+        return Err(NO_SHAPE_RECORD.into());
     }
     let grids = Grids { f_x: j.grids.f_x, f_theta: j.grids.f_theta, f_c: j.grids.f_c };
     let (num, den) = (i128_of(&j.eps.num, "eps.num")?, i128_of(&j.eps.den, "eps.den")?);
@@ -527,12 +729,16 @@ fn load_from(dir: &Path, hollow: Option<MatrixFacts>) -> Result<Loaded, String> 
         }
         _ => return Err("theta: exactly one of {\"dummy\": true} or {\"pin\": PATH}".into()),
     };
-    // The six matrix files.
+    // The six matrix files; none is opened when the templates leave no remainder.
+    let hollow = match no_remainder {
+        true => Some(MatrixFacts::empty(j.structures.approx_rows as usize, j.structures.exact_rows as usize, layout.k)),
+        false => hollow,
+    };
     let rows = [j.structures.approx_rows, j.structures.approx_rows, j.structures.approx_rows, j.structures.exact_rows, j.structures.exact_rows, j.structures.exact_rows];
     let mut mats = Vec::with_capacity(6);
     for (label, r) in MATRIX_LABELS.iter().zip(rows) {
         if hollow.is_some() {
-            // Stream mode: the structure's row count only (bounded as Csr::from_entries bounds it).
+            // Stream mode, or no remainder: the structure's row count only (bounded as Csr::from_entries bounds it).
             if r > 1u64 << 32 {
                 return Err(format!("{label}: a structure with {r} rows: more than 2^32"));
             }
@@ -632,10 +838,13 @@ fn load_from(dir: &Path, hollow: Option<MatrixFacts>) -> Result<Loaded, String> 
             c_r: mj.c_r,
         });
     }
+    inst.templates = tmpls;
+    inst.template_names = tmpl_names;
+    inst.no_remainder = no_remainder;
     if j.kappa != inst.kappa() as u64 {
         return Err(format!("kappa: the file says {}, the blocks give κ = {}", j.kappa, inst.kappa()));
     }
-    if hollow.is_some() { inst.assert_descriptors()? } else { inst.assert_parameters()? }
+    if hollow.is_some() && !no_remainder { inst.assert_descriptors()? } else { inst.assert_parameters()? }
     // The `param` names against the pin record's layout (not bound; docs/FORMAT.md §5, §6).
     if let Some(lay) = record.as_ref().map(|(_, rec)| pin_layout(rec)).transpose()?.flatten() {
         for (p, b) in inst.prod.iter().enumerate() {
@@ -649,6 +858,9 @@ fn load_from(dir: &Path, hollow: Option<MatrixFacts>) -> Result<Loaded, String> 
             if let (Some(bp), Some(name)) = (&rb.bias, &rb.bias_param) {
                 check_param(&lay, name, bp, &format!("rounding block {}, bias", rb.p))?;
             }
+        }
+        for (what, name, lo, hi) in tmpl::param_ranges(&inst.templates, &inst.template_names) {
+            check_template_param(&lay, &name, lo, hi, &what)?;
         }
     }
     budget::check(&inst)?;

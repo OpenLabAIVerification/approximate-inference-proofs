@@ -32,6 +32,8 @@ use super::margin::{self, MarginBlock};
 use super::oracle::ThetaPin;
 use super::place::{DyadicTril, Placement, Support};
 use super::prod::{Factor, ProdBlock, PublicRule, RoundBlock, public_entries, token_list};
+use super::template::Template;
+use super::tmpl;
 use crate::public::{Kind, Prompt, PublicLayout};
 use crate::statement::integer_bytes;
 
@@ -276,6 +278,20 @@ impl Csr {
         h.finish()
     }
 
+    /// [`Csr::digest`] of the matrix of `rows` rows without an entry, without its `rows + 1` row
+    /// pointers: item 1 of an instance whose rows are all templates, descriptors or zero
+    /// (`Instance::no_remainder`).
+    pub fn digest_empty(label: &str, rows: usize, width: u64) -> [u8; 32] {
+        let mut h = FrameHasher::new();
+        h.field(b"matrix-v2");
+        h.field(label.as_bytes());
+        h.field(&(rows as u64).to_le_bytes());
+        h.field(&width.to_le_bytes());
+        h.field(&0u64.to_le_bytes());
+        h.begin_field(0);
+        h.finish()
+    }
+
     /// A *hollow* matrix, the row count of a matrix
     /// that is not held in memory (stream mode: the verifier reads it from the compact files of
     /// `super::stream`, and its digest and its checks come from the shape record). A matrix built
@@ -309,6 +325,13 @@ impl MatrixFacts {
     /// before it has read the matrices (its digests are never hashed into a transcript).
     pub fn placeholder() -> MatrixFacts {
         MatrixFacts { digests: [[0u8; 32]; 6], max_abs: 0, max_col: 0, nnz: [0; 6] }
+    }
+
+    /// The facts of six matrices without an entry, `m` rows in the approximate structure and `m_ex`
+    /// in the exact one, over `2^k` columns.
+    pub fn empty(m: usize, m_ex: usize, k: usize) -> MatrixFacts {
+        let digests = std::array::from_fn(|i| Csr::digest_empty(MATRIX_LABELS[i], if i < 3 { m } else { m_ex }, 1 << k));
+        MatrixFacts { digests, max_abs: 0, max_col: 0, nnz: [0; 6] }
     }
 }
 
@@ -390,6 +413,18 @@ pub struct Instance {
     /// a descriptor, the margin values and the range column. `None` for an instance without one,
     /// whose digest has no item 4b.
     pub margin: Option<MarginBlock>,
+    /// The templates (docs/PROTOCOL.md §3.12), as the loader parsed them: the digest (item 1b), the checks and the
+    /// evaluation all read this list. Empty for an instance without them, whose digest has no
+    /// item 1b.
+    pub templates: Vec<Template>,
+    /// The templates' names and parameters, for messages and the loader's `param` check; never
+    /// hashed. Empty, or one per template.
+    pub template_names: Vec<tmpl::Names>,
+    /// The six explicit matrices have no entry (`remainder: "none"`): they are hollow, item 1 has
+    /// the digests of empty matrices, and there is nothing to evaluate or to check in them. Set by
+    /// the loader for `"none"` and by nothing else. Never inferred from hollow matrices: a
+    /// streamed instance is hollow and has entries, and the prover drops its matrices.
+    pub no_remainder: bool,
 }
 
 /// The part of the statement that is not the verifier's build of the structure: the public
@@ -616,6 +651,9 @@ impl Instance {
             reply_len: 0,
             in_values: vec![],
             margin: None,
+            templates: vec![],
+            template_names: vec![],
+            no_remainder: false,
         };
         inst.col_span = max_col.max(inst.used_cols());
         Ok(inst)
@@ -652,12 +690,15 @@ impl Instance {
             reply_len: 0,
             in_values: vec![],
             margin: None,
+            templates: vec![],
+            template_names: vec![],
+            no_remainder: false,
         };
         inst.col_span = facts.max_col.max(inst.used_cols());
         Ok(inst)
     }
 
-    /// Whether the instance holds no matrices (stream mode, [`Csr::hollow`]).
+    /// Whether the instance holds no matrices (stream mode, or no remainder; [`Csr::hollow`]).
     pub fn is_hollow(&self) -> bool {
         self.matrices().iter().any(|m| m.is_hollow())
     }
@@ -688,6 +729,9 @@ impl Instance {
             reply_len: self.reply_len,
             in_values: self.in_values.clone(),
             margin: self.margin.clone(),
+            templates: self.templates.clone(),
+            template_names: self.template_names.clone(),
+            no_remainder: self.no_remainder,
         }
     }
 
@@ -847,9 +891,13 @@ impl Instance {
     /// no unused oracle position and on no product column; the margin block's two), which read the
     /// six matrices. In memory mode both run here, as before. A hollow instance (stream mode) is
     /// refused here: its matrix checks were made once, when its shape record was made
-    /// (`super::stream`), against the descriptors the record's frame digest binds.
+    /// (`super::stream`), against the descriptors the record's frame digest binds. A hollow
+    /// instance whose matrices have no entry (`no_remainder`) passes here: the matrix checks
+    /// read entries, and there are none.
+    ///
+    /// The templates are checked last ([`tmpl::check`], docs/PROTOCOL.md §3.11), in both parts.
     pub fn assert_parameters(&self) -> Result<(), String> {
-        if self.is_hollow() {
+        if self.is_hollow() && !self.no_remainder {
             return Err("assert_parameters: the instance holds no matrices (stream mode): its matrix checks are the shape record's; use assert_descriptors and the record's frame".into());
         }
         self.check_parameters()
@@ -1184,7 +1232,45 @@ impl Instance {
         if let Some(mb) = &self.margin {
             mb.check(self)?;
         }
-        Ok(())
+        self.check_templates(&row_runs)
+    }
+
+    /// The templates' part of `assert_parameters()` (docs/PROTOCOL.md §3.11), after every other check.
+    /// `rounding` are the rows of the rounding blocks, sorted.
+    fn check_templates(&self, rounding: &[(u64, u64)]) -> Result<(), String> {
+        if self.no_remainder {
+            // What the flag says of the matrices, before anything skips them because of it.
+            if self.templates.is_empty() {
+                return Err("assert_parameters: no remainder (six matrices without an entry), and no templates".into());
+            }
+            let empty = MatrixFacts::empty(self.m(), self.m_ex(), self.layout.k);
+            if self.matrices().iter().any(|m| !m.is_hollow()) || self.max_abs != 0 || self.mat_digests != empty.digests {
+                return Err("assert_parameters: no remainder, but the six matrices are held, or item 1 is not that of six empty matrices".into());
+            }
+        }
+        if self.templates.is_empty() {
+            return Ok(());
+        }
+        if self.is_hollow() && !self.no_remainder {
+            return Err("assert_parameters: an instance with templates and a remainder holds no matrices: an instance with templates has no shape record, and its remainder's rows cannot be checked".into());
+        }
+        let margin = |f: &dyn Fn(&MarginBlock) -> Vec<(u64, u64)>| self.margin.as_ref().map(f).unwrap_or_default();
+        let (margin_rows, margin_values) = (margin(&|mb| mb.rows.runs()), margin(&|mb| mb.vals.runs()));
+        tmpl::check(&self.templates, &self.template_names, &self.template_bounds(rounding, &margin_rows, &margin_values))
+    }
+
+    /// What [`tmpl::check`] compares the templates with.
+    pub fn template_bounds<'a>(&'a self, rounding: &'a [(u64, u64)], margin_rows: &'a [(u64, u64)], margin_values: &'a [(u64, u64)]) -> tmpl::Bounds<'a> {
+        tmpl::Bounds {
+            layout: &self.layout,
+            s: self.s,
+            m: self.m() as u64,
+            m_ex: self.m_ex() as u64,
+            rounding,
+            margin_rows,
+            margin_values,
+            remainder: (!self.no_remainder).then(|| self.matrices()),
+        }
     }
 
     /// The checks on the statement that run before the transcript (docs/PROTOCOL.md §3.8, §6.9): the
@@ -1281,8 +1367,8 @@ impl Instance {
 
     /// The items of `H(instance)` in the order of docs/PROTOCOL.md §4.8, each with a name for the reader. An item
     /// is a sequence of framed fields ([`Enc`]); every variable-length list starts with its count
-    /// (docs/PROTOCOL.md §4.8). An instance with a margin block has the item 4b after item 4; an
-    /// instance without one has the nine items.
+    /// (docs/PROTOCOL.md §4.8). An instance with a margin block has the item 4b after item 4, one
+    /// with templates the item 1b after item 1; an instance without them has the nine items.
     pub fn digest_items(&self, st: &Statement) -> Vec<(&'static str, Vec<u8>)> {
         let (l, g) = (&self.layout, &self.par.grids);
         let mut items: Vec<(&'static str, Vec<u8>)> = Vec::new();
@@ -1292,6 +1378,11 @@ impl Instance {
             e.bytes(d);
         }
         items.push(("1 matrices", e.0));
+        // 1b. The templates (docs/PROTOCOL.md §4.8), only when the instance has them. Item 1 then has the
+        //     digests of the remainder's lists.
+        if !self.templates.is_empty() {
+            items.push(("1b templates", tmpl::enc(&self.templates)));
+        }
         // 2. The v1 block descriptors: v2's compiler has none (docs/FORMAT.md §2).
         let mut e = Enc::default();
         e.u64(0);

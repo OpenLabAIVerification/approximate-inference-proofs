@@ -61,6 +61,7 @@ use super::claims::{self, Claim, ClaimVec, Reduced, StageProof, batched_eval, ba
 use super::exact::S256;
 use super::fast::Sc2Table;
 use super::instance::{Csr, Instance, Statement, Structure};
+use super::matgen::TmplMats;
 use super::matsrc::{CmatMats, CsrMats, MatSource, RowRef, Rows3, dict_fe};
 use super::stream::ShapeStream;
 use super::margin::MarginBlock;
@@ -1589,6 +1590,11 @@ pub enum MatsIn<'a> {
     /// The compact files of a shape record, streamed in five passes (`--matrices stream --shape S`);
     /// the instance may be hollow (`stream::load_stream`): no CSR is read or built.
     Stream(&'a ShapeStream),
+    /// The six matrices that an instance with templates stands for (`super::tmpl::expand`), held
+    /// apart from the instance: its digest stays that of the templates.
+    Expanded(&'a [Csr; 6]),
+    /// An instance with templates: its rows are made from them in every pass (`super::matgen`).
+    Templates,
 }
 
 /// The lean prover: `prove_core`'s messages, computed as the module docs say. `j` is `J`. The
@@ -1604,7 +1610,21 @@ pub fn prove_stream(inst: &mut Instance, sh: &ShapeStream, st: &Statement, f: Ve
     prove_from(InstIn::Owned(inst), MatsIn::Stream(sh), st, FIn::Owned(f), theta, knobs, tm, j)
 }
 
-/// The lean prover with its matrices from `mats` ([`prove`] and [`prove_stream`]).
+/// The lean prover on an instance with templates, with their expansion as its matrices. The
+/// same messages: the first round is over the template instance's digest.
+#[allow(clippy::too_many_arguments)]
+pub fn prove_expanded(inst: InstIn, mats: &[Csr; 6], st: &Statement, f: FIn, theta: &ThetaOracle, knobs: &Knobs, tm: &mut Timings, j: usize) -> Result<CoreOutput, String> {
+    prove_from(inst, MatsIn::Expanded(mats), st, f, theta, knobs, tm, j)
+}
+
+/// The lean prover on an instance with templates, its rows made from them in every pass. The same
+/// messages as [`prove_expanded`].
+pub fn prove_templates(inst: InstIn, st: &Statement, f: FIn, theta: &ThetaOracle, knobs: &Knobs, tm: &mut Timings, j: usize) -> Result<CoreOutput, String> {
+    prove_from(inst, MatsIn::Templates, st, f, theta, knobs, tm, j)
+}
+
+/// The lean prover with its matrices from `mats` ([`prove`], [`prove_stream`], [`prove_expanded`] and
+/// [`prove_templates`]).
 #[allow(clippy::too_many_arguments)]
 pub fn prove_from(mut inst: InstIn, mats: MatsIn, st: &Statement, f: FIn, theta: &ThetaOracle, knobs: &Knobs, tm: &mut Timings, j: usize) -> Result<CoreOutput, String> {
     if knobs.cheat != Cheat::None || knobs.view.is_some() || knobs.view_prod.is_some() {
@@ -1616,9 +1636,26 @@ pub fn prove_from(mut inst: InstIn, mats: MatsIn, st: &Statement, f: FIn, theta:
     if matches!(mats, MatsIn::Stream(_)) && super::fast::reference() {
         return Err("--matrices stream reads the matrices through the lean passes only: --reference-paths is refused with it".into());
     }
+    if matches!(mats, MatsIn::Expanded(_) | MatsIn::Templates) && super::fast::reference() {
+        return Err("--reference-paths reads the instance's own matrices: it is refused for an instance with templates".into());
+    }
     let i0 = inst.get();
     match mats {
+        MatsIn::Memory if !i0.templates.is_empty() => {
+            return Err("an instance with templates: its matrices are not the instance's CSRs; the lean prover makes them from the templates (lean::prove_templates) or takes their expansion (lean::prove_expanded)".into());
+        }
         MatsIn::Memory => i0.assert_parameters()?,
+        MatsIn::Expanded(x) => {
+            i0.assert_parameters()?;
+            if x.iter().zip(i0.matrices()).any(|(a, b)| a.rows != b.rows || a.is_hollow()) {
+                return Err("the expanded matrices are not the instance's: another number of rows".into());
+            }
+            notes.push(format!("lean matrices: {} templates expanded into six matrices of {} entries, held in memory", i0.templates.len(), x.iter().map(|m| m.nnz()).sum::<usize>()));
+        }
+        MatsIn::Templates => {
+            i0.assert_parameters()?;
+            notes.push(format!("lean matrices: {} templates, their rows made in every pass; no matrix is held", i0.templates.len()));
+        }
         MatsIn::Stream(sh) => {
             // The split of docs/FORMAT.md ("Changes", 2026-12-20, "§12 in stream mode"): the descriptor checks per
             // proof; the matrix checks ran once, when the record was made, against the frame that
@@ -1640,6 +1677,19 @@ pub fn prove_from(mut inst: InstIn, mats: MatsIn, st: &Statement, f: FIn, theta:
         match mats {
             MatsIn::Memory => {
                 let src = CsrMats::of(inst);
+                (ior(&src, inst, st, f, theta, knobs, tm, j, honest, &mut log, &mut notes)?, src.report())
+            }
+            MatsIn::Expanded(x) => {
+                let src = CsrMats::from_matrices(x.each_ref());
+                let mut report = src.report();
+                report["mode"] = "templates, expanded in memory".into();
+                report["what"] = "the templates' expansion and the remainder (tmpl::expand)".into();
+                (ior(&src, inst, st, f, theta, knobs, tm, j, honest, &mut log, &mut notes)?, report)
+            }
+            MatsIn::Templates => {
+                let t = Instant::now();
+                let src = TmplMats::new(inst)?;
+                tm.push("the templates' row programs", t);
                 (ior(&src, inst, st, f, theta, knobs, tm, j, honest, &mut log, &mut notes)?, src.report())
             }
             MatsIn::Stream(sh) => {
@@ -1807,7 +1857,7 @@ fn ior<S: MatSource>(mats: &S, inst: &Instance, st: &Statement, f: FIn, theta: &
         desc.approx.len(),
         desc.exact.len()
     ));
-    if mats.mode() == "stream" {
+    if mats.mode() != "memory" {
         notes.push(format!("lean matrices: the dictionaries over F_q, {} numerators in all, converted once", src.dicts.iter().map(|d| d.len()).sum::<usize>()));
     }
     log.push(tm, "instance over F_q", t, e0);
@@ -2430,7 +2480,7 @@ pub(super) fn check_random_sources(seed: u64, cases: usize, dir: &std::path::Pat
             assert_eq!(eval_matrices(&m, &inst, &cm, &alpha, &beta).unwrap(), u_ref, "case {case}, batching {pb:?}: the six M̃_i(α, β)");
             done += 1;
         }
-        eprintln!("B4a′ random case {case}: m = {rows_a}, m_ex = {rows_e}, index widths {widths:?}, {} chunks: the compact source equals the CSRs at three batchings", sh.files[0].n_chunks());
+        eprintln!("random case {case}: m = {rows_a}, m_ex = {rows_e}, index widths {widths:?}, {} chunks: the compact source equals the CSRs at three batchings", sh.files[0].n_chunks());
         let _ = std::fs::remove_dir_all(&sdir);
     }
     done

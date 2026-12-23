@@ -13,10 +13,12 @@ and this document can check what the code does.
   are available from the authors. Published results are cited where they are used.
 - **Scope.** Only what the code runs is specified. The byte layouts of the instance files, the
   shape record and the compact matrix files are in `docs/FORMAT.md`, cited by section.
-- **Implementation choices.** The prover and the verifier may hold the matrices in memory or
-  stream them from the compact files, keep the witness oracle in memory or on disk, and evaluate
+- **Implementation choices.** The prover and the verifier may hold the explicit matrices in memory
+  or stream them from the compact files, the prover may make a template's rows as it needs them
+  (§3.12), and both may keep the witness oracle in memory or on disk, and evaluate
   the openings with or without their full-length vectors. The messages, the challenges and the
-  checks do not depend on any of these choices.
+  checks do not depend on any of these choices. Whether the instance gives its matrices by explicit
+  lists or by templates is not such a choice: the two are different statements (§4.8).
 
 Notation: `Z` the integers, `Q` the rationals, `[a, b)` an integer interval, `log` is `log₂`.
 Section numbers `§n` are this document's.
@@ -62,6 +64,8 @@ Section numbers `§n` are this document's.
   $\mathrm{eq}(x,\cdot)$ on an integer range are computed by splitting the range into at most
   $2\lceil\log n\rceil + 2$ dyadic intervals $[u2^e, (u+1)2^e)$, on each of which
   $\mathrm{eq}(x, u2^e+v) = \mathrm{eq}(x_{<e}, v)\cdot\mathrm{eq}(x_{\ge e}, u)$.
+  The evaluation of templates uses two other algorithms on ranges, `prefix` and `shift_diag`
+  (§4.7.5).
 
 ### §0.3 Encodings of messages
 
@@ -278,10 +282,10 @@ $2^{-110}$.
 
 ## §3. The instance
 
-The instance is everything the verifier uses besides the proof: the two row structures, the
-layout of $z$, the product, rounding and margin blocks, the grids and widths, $\varepsilon$, the
-public values, the token ids, and `cm`. All of it is bound in $H(\text{instance})$ (§4.8) or in
-`serialize(params)` (§6.1).
+The instance is everything the verifier uses besides the proof: the two row structures (explicit
+lists, templates or both, and block descriptors), the layout of $z$, the product, rounding and
+margin blocks, the grids and widths, $\varepsilon$, the public values, the token ids, and `cm`. All
+of it is bound in $H(\text{instance})$ (§4.8) or in `serialize(params)` (§6.1).
 
 ### §3.1 Grids and widths
 
@@ -330,9 +334,10 @@ $n = 2^k$; a column index $c \in [0, n)$ is little-endian. Every column is of ex
   $M_0,\dots,M_5 = A, B, C, A^{ex}, B^{ex}, C^{ex}$.
 - **Size.** $s := \max(\lceil\log m\rceil, \lceil\log m_{ex}\rceil)$, $s \ge 1$; both structures
   are padded with zero rows to $2^s$ rows.
-- **Building them.** A row's index in its structure is its rank among the rows of its class in the
-  compiler's order; zero rows may be inserted anywhere to align blocks. Both structures are part of
-  the verifier's own build.
+- **Building them.** An explicit row's index in its structure is its rank among the rows of its
+  class in the compiler's order; a template's rows are where its row addresses put them (§3.12). Zero
+  rows may be inserted anywhere to align blocks. Both structures are part of the verifier's own
+  build.
 - **Class of a row.** A row may be exact only if its honest residual is zero on every input on
   which the all-approximate circuit is satisfiable. The class is fixed by the circuit, never by the
   data. This is the compiler's duty; the loader cannot check it.
@@ -442,7 +447,8 @@ def dyadic_tril(R, C, d, inner, tau, B):
   $2T_{seq} - 1$ squares, $a_{max} = t - 1$, and the heads go back to back (each triangle has
   $T_{seq}(T_{seq}+1)/2$ positions, a multiple of $T_{seq}/2$). At $T_{seq} = 1024$: 2,047 pieces
   and 524,800 positions per head, $B$ a multiple of 512.
-- A packed placement is allowed in three places only: a committed factor (§3.5.4), and the rows and
+- A template's packed addresses (§3.12.2) use this rule, with $\tau = 0$. Apart from them, a packed
+  placement is allowed in three places only: a committed factor (§3.5.4), and the rows and
   the output $\hat Y$ of a supported rounding block (§3.6.2).
 
 ### §3.5 Product blocks and their factors
@@ -460,7 +466,7 @@ two), and:
   piece**, covering the whole rectangle (also when a rounding block reads only a support of it).
 
 The same stored matrix may be a factor of several blocks, in either orientation, and may also be
-read by ordinary rows.
+read by ordinary rows, explicit or of a template.
 
 **Inner index.** $\kappa := \max_p\lceil\log K_p\rceil$ ($\kappa := 0$ if $P = 0$), and
 $\iota(k) := k$ written as $\kappa$ little-endian bits. $\kappa \le 32$ is checked explicitly.
@@ -523,8 +529,8 @@ Rules:
 - **(S1)** A product column has a nonzero entry only in $A$, and only in a rounding row. No exact
   row touches a product column.
 - **(S2)** Every rounding row has $B_r = e_{c_{one}}$ and nothing else in $B_r$.
-- **Rounding rows hold only their descriptor:** the six explicit matrices have no entry in them,
-  and rounding row ranges of different blocks are disjoint.
+- **Rounding rows hold only their descriptor:** the explicit lists and the templates have no entry
+  in them, and rounding row ranges of different blocks are disjoint.
 - **Exactly one rounding block per product block**, in the order of $p$, covering the block's
   support (the whole rectangle for a block without one).
 - **Scales.** A constant scale of a factor may be moved into $g_p$; the bound value is the model's
@@ -571,7 +577,7 @@ and every $k \ne y_p$, the bound $z_{p,y_p} - z_{p,k} \ge T - \varepsilon$ to th
 5. **The threshold** $T$, given as the integer $a_T := T\cdot D_c$.
 6. **The margin rows:** $n_{dec}\cdot V$ rows of the **exact** structure, one piece of the
    $n_{dec}\times V$ matrix in the exact row cube (row $(p,k)$). They are zero rows of the explicit
-   lists.
+   lists, and no template has a row there.
 
 **The rows.** Row $(p,k)$ of $(A^{ex}, B^{ex}, C^{ex})$ has exactly these entries:
 
@@ -605,9 +611,9 @@ $a = 16$).
 
 - **The verifier never takes any part of the instance from the prover.** The six matrices, the
   block descriptors and the layout come from the verifier's own build of the circuit for the pinned
-  model and shape (the compiler's output for that shape, or its per-shape record checked against a
-  digest the verifier computed itself). $H(\text{instance})$ is computed from the verifier's own
-  build.
+  model and shape (the compiler's output for that shape, its per-shape record checked against a
+  digest the verifier computed itself, or the generator's description with templates, §3.12).
+  $H(\text{instance})$ is computed from the verifier's own build.
 - **The token ids.** The prompt's ids are the verifier's input; the reply's ids are the prover's
   claim, of the length the instance fixes (512). Both are bound in item 8 of $H(\text{instance})$.
 - **`in` and `out`.** Values the verifier computes are rounded to $D_g$, half to even, from the
@@ -652,7 +658,7 @@ What the compiler emits, per layer and token, for a 512-token prompt and a 512-t
   $g = D_c$.
 - **Embedding lookup:** `onehot-rows` ($\mathit{first} = 0$, $\mathit{count} = 1024$,
   $\mathit{stride} = 0$, $K = 50257$) times `wte` (transposed pieces); $g = D_c$, no bias, $\hat
-  Y$ in $W$. `wpe` is in $\Theta$, read by ordinary rows.
+  Y$ in $W$. `wpe` is in $\Theta$, read by the first rows of every LayerNorm.
 - **LM head:** at the 512 decision positions only (fed positions $511 \dots 1022$; decision $p$
   reads the logits of position $\mathrm{len(prompt)} - 1 + p$), with `wte`ᵀ as right factor and
   $\hat Y$ decision-major (§3.7).
@@ -660,9 +666,42 @@ What the compiler emits, per layer and token, for a 512-token prompt and a 512-t
   512$, $\mathit{stride} = 50257$, $a_T = 2^{52}$.
 - **Public:** the segments `one` and `range`; no `in`, no `out`.
 
+**The other rows** come from five gadgets: the softmax with its exponential, LayerNorm, and `Div`,
+`Erf` and `Mul`, which together are GELU. Two programs write them, for the same circuit:
+- **the compiler** writes them as explicit lists;
+- **the generator** (`script.generate`) writes them as 98 templates with an empty remainder, from
+  the model's sizes alone. It needs $T_{seq}$ to be a power of two from 2 to 1024.
+
+| Templates | Coordinates | Row kinds | Local entries |
+|---|---|---|---|
+| Softmax, 12 | head $h$; pair $(T_{seq}, T_{seq}, 0, \texttt{row})$, query $i$ and key $j$ | 12 per kept $(h, i, j)$, 2 per $(h, i)$ | 62 |
+| LayerNorm, body, 25 | feature $e \in [768]$, token $t$ | 3 per $(e, t)$, 4 per $t$ | $n_\ell + 24$ |
+| LayerNorm, output, 25 | $e \in [768]$, token $t$ (the last one: decision $p$) | 1 | 4 |
+| `Div`, 12 | $e \in [3072]$, $t$ | 1 | 3 |
+| `Erf`, 12 | $e \in [3072]$, $t$ | 16 | 74 |
+| `Mul`, 12 | $e \in [3072]$, $t$ | 1 | 3 |
+
+- $n_\ell$ is the number of terms of the residual stream that the LayerNorm reads: $2 + 2l$ for the
+  first one of layer $l = 0, \dots, 11$, $3 + 2l$ for the second, 26 for the last LayerNorm. In all:
+  584 row kinds, 1,118 column kinds and 2,754 local entries.
+- **Addresses,** with $\mu = \log T_{seq}$ and $\lambda = T_{seq}(T_{seq}+1)/2$: a value or row per
+  feature and token is at $(\mathit{base} + e)\cdot 2^\mu + t$; one per token at
+  $\mathit{base}\cdot 2^\mu + t$; one per head and query at $(\mathit{base} + h)\cdot 2^\mu + i$; one
+  per head and kept pair at $B + \lambda h + \delta(i, j)$, packed. LayerNorm's gain and bias are
+  read in $\Theta$ at $\mathit{base} + e$. `wpe` is read with the token strided by 768. The last
+  LayerNorm's output rows are at $(\mathit{base} + e)\cdot 2^\nu + p$ with $2^\nu = n_{dec}$, or at
+  $B + 768\,p + e$ when $n_{dec}$ is not a power of two. A coordinate of extent 1 is left out.
+- **Sizes at 1024 fed tokens:** the templates stand for $8{,}011{,}811{,}840$ entries;
+  $m = 1{,}596{,}904{,}448$ and $m_{ex} = 290{,}267{,}648$; the description is 417,928 bytes of
+  $H(\text{instance})$'s input (§4.8).
+- The two programs' matrices are the same up to a permutation of the rows and of positions in $W$,
+  so their instances are two statements with two digests.
+- **Proofs with templates have been made with up to 128 fed tokens** (a 64-token prompt and a 64-token
+  reply), and none at the size of this section.
+
 That decision $p$ reads the logits of position $\mathrm{len(prompt)} - 1 + p$, and that a
-placement in $\Theta$ addresses the parameter the model means, are the compiler's duty; the
-loader cannot judge them.
+placement in $\Theta$ addresses the parameter the model means, are the compiler's or the generator's
+duty; the loader cannot judge them.
 
 ### §3.11 Hypotheses checked by `assert_parameters()`
 
@@ -674,8 +713,9 @@ instance.
   rows; $\kappa \le 32$ (explicitly).
 
 **Coefficients.**
-- Every numerator of the six matrices, every $g$, and $D_c$ itself when a rounding block exists,
-  is at most $N_X = 2^{96}$ in magnitude; $F_c \le 103$; $\varepsilon > 0$.
+- Every numerator of the six matrices (of an explicit entry or of a local entry), every $g$, and
+  $D_c$ itself when a rounding block exists, is at most $N_X = 2^{96}$ in magnitude; $F_c \le 103$;
+  $\varepsilon > 0$.
 
 **Widths and the round-1 bound.**
 - $b_w, b_\theta \le 128$; the oracles' grids, widths and sizes are the instance's.
@@ -701,7 +741,8 @@ instance.
   for rows); $\tau = 0$ and $d = 0$ (the implemented cases). A packed factor carries no support
   field; a packed placement on a public factor is refused.
 - Overlaps: a row range (whole or packed) is disjoint from every other rounding block's rows and
-  holds no explicit entry; product columns as above; in $W$ and $\Theta$ every image lies below
+  holds no explicit entry and no template row; product columns as above; in $W$ and $\Theta$ every
+  image lies below
   $n_\star^{used}$ of its oracle, and **no disjointness between two placements in $W$ or $\Theta$
   is required** (one block's $\hat Y$ is the next block's factor by design), except for the margin
   block (below).
@@ -736,11 +777,108 @@ instance.
   segment.
 - $\lceil\log(n_{dec}V)\rceil \le \kappa \le 32$ and (A6^ty) for the selected-logit block.
 
+**Templates** (§3.12), after every other check of this list; the products and sums are computed
+without wrapping.
+- **Form:** every extent is at least 1; a pair has $d = 0$ (the implemented case), a support that is
+  not the whole rectangle, and at most $2^{32}$ positions in it; every coordinate an address reads
+  exists and occurs once; $i$ and $j$ are not strided; strided coordinates are in increasing order,
+  with $\lambda_e \ge 1$; shifts increase and stay below the width; the mode packed needs a pair.
+- **Local entries:** at least one per template; their kinds exist; they are strictly increasing by
+  (matrix, row kind, column kind), so none occurs twice; $g \ne 0$ and $\lvert g\rvert \le N_X$. A
+  template has at most one column kind of space `one`.
+- **No carry.** For every address and every value of its strided coordinates, with
+  $b := B + \sum_e \lambda_e t_e$:
+  - digits: $b < 2^{\text{width}}$, and for every digit $a_l$ the value of its field in $b$ plus
+    $N_{a_l}$ is at most 2 to the field's length;
+  - packed: $b$ is a multiple of $2^{a_{max}}$ (§3.4.2) and
+    $b + \lvert S\rvert \le 2^{\text{width}}$.
+- **Injective.** Take the strided coordinates of extent at least 2 by increasing stride. Each stride
+  is at least the span of what comes before it. The span starts at $1 + \sum_l 2^{p_l}(N_{a_l} - 1)$
+  (packed: $\lvert S\rvert$) and grows by $\lambda_e(N_e - 1)$ with each coordinate.
+- **Ranges.** An address's range is the interval from its smallest to its largest value; for an
+  address in the mode digits that reads $i$ and $j$, over all of $[R]\times[C]$. A row kind's range
+  ends below $m$ (below $m_{ex}$ for an exact kind), a column kind's below $n_\star^{used}$.
+- **Rows:** in each structure, the ranges of all row kinds of all templates are disjoint, and none
+  contains a rounding row, a margin row, or a row with an entry in the explicit lists.
+- **Columns:** in one template, the ranges of the column kinds of one space are disjoint; none of
+  space `w` contains a margin value.
+- **Two implementation limits,** outside the statement: the number of values of an address's strided
+  coordinates, and a bound on the multiplications of §4.7.5 (`docs/FORMAT.md` §14.4).
+
 **Each opening** (checked when its parameters are derived, §5.1.2): $\ell \le 2^{64}$,
 $\ell_1 \ge 2$, $\ell_1 \le n_\star$, $r_2 \ge 7$, and every Ligerito block length
 $N_i \le 2^{28}$ or ground; then `error_budget()` (Appendix B).
 
-The order of these checks and the loader's checks of the files are in `docs/FORMAT.md` §12.
+The order of these checks and the loader's checks of the files are in `docs/FORMAT.md` §12, and
+§14.3 for templates.
+
+### §3.12 Templates
+
+An instance may give the entries of the six matrices by **templates** instead of listing them. A
+template states the rows of one gadget once, for a symbolic element, with the indices it repeats
+over and the address of every row and column. **The six matrices are the explicit lists (the
+*remainder*, possibly empty) plus the entries of all templates.** The rounding rows and the margin
+rows keep their own descriptors (§3.6, §3.7).
+
+- Templates change how the matrices are written, digested and evaluated. The relation (§1.1), the
+  messages, the challenges and the error bounds are those of the matrices they stand for.
+- An instance without templates is read, digested and proved as the other sections say.
+- The file form is in `docs/FORMAT.md` §14.
+
+#### §3.12.1 A template
+
+- **Axes:** a list of extents $N_a \ge 1$. Each axis is a coordinate $t_a \in [N_a]$.
+- **Pair:** none, or $(R, C, d, \mathit{inner})$ as in §3.4.2. It adds two coordinates $i \in [R]$
+  and $j \in [C]$, and the set $S = \{(i, j) : j \le i + d\}$.
+- **Row kinds:** each has a structure (approximate or exact) and an address of width $s$.
+- **Column kinds:** each has a space, `w`, `theta` or `one`. A kind of space `w` or `theta` has an
+  address of width $k_w$ or $k_\theta$ in that oracle's block. A kind of space `one` has none: it is
+  the column $c_{one}$. There is no space for product columns or for other public columns.
+- **Local entries:** each has a matrix (`A`, `B` or `C`), a row kind, a column kind and a nonzero
+  numerator $g$ over $D_c$.
+
+#### §3.12.2 An address
+
+An address gives a position for every value of its coordinates. It has a base $B$, a list of
+**strided** coordinates $e$ with strides $\lambda_e \ge 1$, and one of two modes:
+
+- **digits:** a list of coordinates $a_1, a_2, \dots$ with shifts $0 \le p_1 < p_2 < \dots$ below
+  the width. The position is $B + \sum_e \lambda_e t_e + \sum_l 2^{p_l} t_{a_l}$.
+- **packed** (only in a template with a pair): the position is
+  $B + \sum_e \lambda_e t_e + \delta(i, j)$, where $\delta(i, j)$ is the position that
+  `dyadic_tril`$(R, C, d, \mathit{inner}, 0, 0)$ of §3.4.2 gives to $(i, j)$.
+
+A coordinate occurs at most once in an address, and $i$ and $j$ are never strided. The **fields** of
+an address in the mode digits are the bit ranges $[0, p_1)$, $[p_1, p_2)$, …, the last one up to the
+width; the field that starts at $p_l$ belongs to $a_l$, and $[0, p_1)$ to no coordinate. With no
+digit, the whole width is one field of no coordinate. The checks of §3.11 make every coordinate
+stay inside its field, so that adding a digit never carries.
+
+#### §3.12.3 What a local entry means
+
+Take a local entry $(M, r, c, g)$. Its index set $I_{rc}$ holds all values of the coordinates that
+the address of $r$ or the address of $c$ reads, each coordinate once. If $i$ and $j$ are both among
+them, only the pairs of $S$ count; if one of them is alone, it runs over all of $[R]$ or $[C]$. For
+each index in $I_{rc}$, the matrix $M$ of $r$'s structure has the entry $g/D_c$
+
+- in the row that $r$'s address gives,
+- in the column $c^*_\star\cdot 2^{k_\star}$ + (the position that $c$'s address gives), $\star$ being
+  the kind's space, or in the column $c_{one}$.
+
+So one local entry can be a row that reads one value, a sum over an axis or over the keys of a
+query, or one value read by many rows.
+
+#### §3.12.4 What the checks give, and what they cannot
+
+- **For a description that passes §3.11,** no two entries, of the same or of different templates or
+  of the remainder, fall on the same position of a matrix. No template row is a rounding row or a
+  margin row, and no template entry is on a product column or on a margin value. So the sum of
+  §4.7.5 is the evaluation of the six matrices, and the structural rules of §3.6.1 and §3.11 hold for
+  them.
+- **The loader cannot check** that a column kind addresses the tensor the gadget means. That is the
+  generator's duty, as the wiring of explicit rows is the compiler's.
+- **The verifier never expands a template,** and it generates the pieces of a pair with the code of
+  §3.4.2. It takes no part of the description from the prover (§3.8).
 
 ---------------------------------------------------------------------------------------------
 
@@ -897,7 +1035,8 @@ No term is $M_p K_p$.
 
 ### §4.7 The verifier's evaluation of the six matrices
 
-$\tilde M_i(\alpha,\beta)$ is the sum of the explicit lists' part and of every block's part.
+$\tilde M_i(\alpha,\beta)$ is the sum of the explicit lists' part, of every template's part and of
+every block's part.
 
 #### §4.7.1 The explicit lists
 
@@ -972,6 +1111,105 @@ c_{one})\,(\Xi_1 - \Pi_y),\qquad \tilde B^{ex} \mathrel{+}= \mathrm{eq}(\beta, c
 The reply $y$ comes from the statement, which item 8 of $H(\text{instance})$ binds. The cost is
 $O(n_{dec} + V)$ values of `eq`; the three pieces may have different $a$.
 
+#### §4.7.5 Templates
+
+For every local entry $(M, r, c, g)$ of every template (§3.12), the matrix $M$ of $r$'s structure
+gets
+
+$$\tilde M(\alpha,\beta) \mathrel{+}= g\,D_c^{-1}\cdot \mathrm{sel}_c(\beta)\cdot S_{rc},\qquad
+S_{rc} := \sum_{t\in I_{rc}} \mathrm{eq}\big(\alpha, \mathrm{row}_r(t)\big)\,
+\mathrm{eq}\big(\beta_\star, \mathrm{col}_c(t)\big),$$
+
+with $\mathrm{row}_r(t)$ and $\mathrm{col}_c(t)$ the positions that the two addresses give, and
+$\mathrm{sel}_c(\beta) = \sigma_w(\beta)$ or $\sigma_\theta(\beta)$ by $c$'s space. For the space
+`one`, $\mathrm{sel}_c(\beta) = \mathrm{eq}(\beta, c_{one})$ and the second factor under the sum is
+absent. $S_{rc}$ is computed once per pair $(r, c)$.
+
+**The two sums in one variable.** Arithmetic is in $F_q$, and `u[b]` belongs to bit `b`. This code
+defines the values; an implementation may compute them in another way.
+
+```python
+def chi(u, bit):
+    return u if bit else 1 - u
+
+def eq_int(u, x):                 # eq(u, x) for 0 <= x < 2^len(u)
+    r = 1
+    for b in range(len(u)):
+        r = r * chi(u[b], (x >> b) & 1)
+    return r
+
+def prefix(u, n):                 # sum of eq(u, x) over 0 <= x < n; 0 <= n <= 2^len(u)
+    w = len(u)
+    if n == 1 << w:
+        return 1
+    acc, s = 0, 1
+    for b in reversed(range(w)):
+        nb = (n >> b) & 1
+        if nb:
+            acc = acc + (1 - u[b]) * s
+        s = s * chi(u[b], nb)
+    return acc
+
+def shift_diag(u, v, R, C, N):    # sum over e < N of eq(u, R + e) * eq(v, C + e)
+    if N == 0:                    # requires R + N <= 2^len(u), C + N <= 2^len(v)
+        return 0
+    W, n = max(len(u), len(v)), N - 1
+    state = {(0, 0, 1): 1}        # (carry of R+e, carry of C+e, [e <= n so far])
+    for b in range(W):
+        ub = u[b] if b < len(u) else 0
+        vb = v[b] if b < len(v) else 0
+        Rb, Cb, nb = (R >> b) & 1, (C >> b) & 1, (n >> b) & 1
+        new = {}
+        for (c1, c2, f), val in state.items():
+            for e in (0, 1):
+                s1, s2 = Rb + e + c1, Cb + e + c2
+                g = chi(ub, s1 & 1) * chi(vb, s2 & 1)
+                f2 = 1 if e < nb else (f if e == nb else 0)
+                key = (s1 >> 1, s2 >> 1, f2)
+                new[key] = new.get(key, 0) + val * g
+        state = new
+    return state.get((0, 0, 1), 0)
+```
+
+The sum of $\mathrm{eq}(u, \cdot)$ over $[x, x + N)$ is `prefix(u, x + N) - prefix(u, x)`.
+
+**One pair $(r, c)$ with no packed address, and not both of $i$, $j$ read.** Loop over the values of
+the coordinates that are strided in either address. For each value, let $b$ be an address's base
+plus its strided part, cut into the address's fields. $S_{rc}$ is the sum, over the loop, of the
+product of these factors:
+
+- a field that belongs to no coordinate: `eq_int`(the point on that field, the field's value in $b$);
+- a field whose coordinate is in the loop: the same, at the field's value plus the coordinate's
+  value;
+- a coordinate that is a digit of both addresses and not in the loop: `shift_diag`(the row point and
+  the column point on its two fields, the two field values, its extent);
+- a coordinate that is a digit of one address only, and not in the loop: the sum of $\mathrm{eq}$
+  over
+  $[x, x + N)$ on its field, $x$ being the field's value and $N$ the extent.
+
+A kind of space `one` has no address and gives no factor.
+
+**The other pairs.** With the same loop, and $b_r$, $b_c$ the two bases plus strided parts:
+
+- **both addresses packed:** `shift_diag`$(\alpha, \beta_\star, b_r, b_c, \lvert S\rvert)$;
+- **a packed row and the space `one`:** the sum of $\mathrm{eq}(\alpha, \cdot)$ over
+  $[b_r, b_r + \lvert S\rvert)$;
+- **otherwise, with $i$ and $j$ both read:** the sum over the pieces that
+  `shapes`$(R, C, d, \mathit{inner})$ gives (§3.4.2). The offset $o$ of a piece
+  $(i_0, i_1, j_0, j_1, a)$ is the value of the running sum `o` in `dyadic_tril` when it reaches
+  that piece. On a piece, use the rule above with the coordinates
+  $i' = i - i_0$ and $j' = j - j_0$, of extents $i_1 - i_0$ and $j_1 - j_0$:
+  - a packed address becomes an address in the mode digits with $o$ added to its base and the digits
+    $(i', 0), (j', a)$ for $\mathit{inner} = \texttt{row}$, or $(j', 0), (i', a)$ for
+    $\mathit{inner} = \texttt{col}$; when $a = 0$ the first of the two has extent 1 and is left out;
+  - an address in the mode digits with $i$ at the shift $p$ has $2^p i_0$ added to its base, and with
+    $j$ at the shift $p'$, $2^{p'} j_0$.
+
+`prefix` costs at most $2w$ multiplications for a point of $w$ coordinates and `shift_diag` at most
+$20W$, for any bases and extents, so nothing here needs an alignment or a padding. For GPT-2 with
+1024 fed tokens the templates take about $1.5\cdot10^8$ multiplications in $F_q$ (a count, not a
+timing).
+
 ### §4.8 The digest $H(\text{instance})$
 
 $H(\text{instance}) := \mathrm{SHA256}\big(F(\texttt{instance-v2})\,\|\,F(\text{item }1)\,\|\,
@@ -984,7 +1222,23 @@ concatenation of framed fields; every variable-length list starts with its count
    F(\text{nnz})\,F(\text{entries}))$, rows being the structure's unpadded row count and each
    entry `row u64 ‖ col u64 ‖ numerator i128`, in canonical order (rows in order, columns
    increasing, duplicates summed, zeros dropped). The two structures' row counts determine every
-   row's class.
+   row's class. With templates, the entries are those of the explicit lists only (possibly none),
+   and the row counts are those of the whole structures.
+
+   **1b. The templates**, only when the instance has them: `templates-v1`, the number of templates,
+   then per template
+   - the number of axes and their extents;
+   - 0 without a pair, or 1 and $R, C, d\ (\texttt{i64}), \mathit{inner}$ (0 = row, 1 = col);
+   - the number of row kinds, and per kind its structure (0 approximate, 1 exact) and its address;
+   - the number of column kinds, and per kind `w`, `theta` or `one`, then for the first two its
+     address;
+   - the number of local entries, and per entry its matrix (0 = `A`, 1 = `B`, 2 = `C`), its row kind
+     and its column kind (their positions in the two lists, from 0), and $g$ as `i128`.
+
+   An address is its mode (0 digits, 1 packed), $B$, the number of strided coordinates and per
+   coordinate its number and $\lambda_e$, then, in the mode digits only, the number of digits and per
+   digit its coordinate's number and shift. With $n$ axes, the axes are the coordinates
+   $0, \dots, n - 1$, $i$ is $n$ and $j$ is $n + 1$.
 2. **Blocks with a public matrix:** the count 0 (the implementation has none).
 3. **The product blocks**, sorted by $p$: the count, then per block $M_p, K_p, N_p$, the left
    factor, the right factor, the block's placement. A factor is:
@@ -1015,10 +1269,11 @@ concatenation of framed fields; every variable-length list starts with its count
 9. `cm`.
 
 **Injectivity.** Every field is framed and every list counted, and the new items are told from the
-old by their first field (`rounding-supp` is 13 bytes, against the 8-byte $p$). The encoding is
-injective, which the compiler theorem (§2.4) needs. An instance and the same pass with another form
-(whole against packed placements, a support against exact rows) are different statements with
-different digests. The byte-for-byte rules are in `docs/FORMAT.md` §11.
+old by their first field (`rounding-supp` is 13 bytes, against the 8-byte $p$; `templates-v1` is 12
+bytes, against the 8-byte count of item 2). The encoding is injective, which the compiler theorem
+(§2.4) needs. An instance and the same pass with another form (whole against packed placements, a
+support against exact rows, templates against explicit lists) are different statements with
+different digests. The byte-for-byte rules are in `docs/FORMAT.md` §11, and §14.2 for item 1b.
 
 ### §4.9 The honest prover
 
@@ -1540,19 +1795,23 @@ Deviations from these break the proofs:
 10. Every prover message is absorbed before the next challenge; the statement is bound in
     $\mathrm{st}_0$; rejection sampling is exact; grinding is as in §6.4.
 11. The format check runs before the transcript starts; the honest prover aborts as in §4.9.
+12. The templates that the verifier hashes (§4.8, item 1b), checks (§3.11) and evaluates (§4.7.5) are
+    one description, read by one parser. A verifier that evaluated anything else, such as matrices
+    expanded elsewhere, would be the verifier of another instance.
 
 ---------------------------------------------------------------------------------------------
 
 ## §7. Not implemented
 
-- **Template matrices** (a verifier that evaluates the six matrices from the circuit's repeated
-  structure, or from a commitment made once per shape).
+- **A commitment to the matrices**, made once per shape, from which the verifier would check its
+  evaluation (it evaluates the templates of §3.12 itself, §4.7.5).
 - **The pieced product block** (a product block restricted to a triangle).
 - **The float-GPT-2 statement** (that the reply is float GPT-2's greedy reply, under a measured
   assumption on the circuit's gains). It is published only as the disclaimer of §1.3.
 
 Also not implemented: blocks with a public matrix, supports other than `tril`, `dyadic-tril` with
-$d \ne 0$ or $\tau = 1$, several widths in one oracle, and zero knowledge.
+$d \ne 0$ or $\tau = 1$ (also in a template's pair), several widths in one oracle, and zero
+knowledge.
 
 ---------------------------------------------------------------------------------------------
 
@@ -1562,9 +1821,10 @@ The code's comments cite working documents that do not ship. This table maps eac
 the section of this document that now holds its content. Tag families: `v2-§n` (the pinned
 specification of Π_IOR v2), `A1`–`A13` (its errata), `S-§n` (the addendum on factors with a public
 support), `M-§n` (the addendum on the margin rows), `R-§n` (the addendum on packed triangles and
-supported rounding blocks), `V2-Qn` (questions on the specification and their answers), and
-`BitZ §n` (the earlier specification of the BitZ commitment and its transcript, cited in the code as
-`PROTOCOL.md §n`). "Dropped" means that the content is not part of the protocol as implemented.
+supported rounding blocks), `TM-§n` (the addendum on templates), `V2-Qn` (questions on the
+specification and their answers), and `BitZ §n` (the earlier specification of the BitZ commitment
+and its transcript, cited in the code as `PROTOCOL.md §n`). "Dropped" means that the content is not
+part of the protocol as implemented.
 
 | Old tag | Content | Now in |
 |---|---|---|
@@ -1638,6 +1898,24 @@ supported rounding blocks), `V2-Qn` (questions on the specification and their an
 | `R-§6` | tests | Dropped (tests) |
 | `R-§7` | sentences of earlier texts that the addendum changes | Dropped (incorporated in §3.4–§3.6, §3.11) |
 | `R-§8` | for information; the pieced block's request | §7; the rest dropped |
+| `TM-§0` | what templates change | §3.12, §4.8 |
+| `TM-§1` | descriptors | §3.12 |
+| `TM-§1.1` | a template: axes, pair, kinds, local entries | §3.12.1 |
+| `TM-§1.2` | an address: strided coordinates, digits, packed; the forms of GPT-2 | §3.12.2; the forms in §3.10 |
+| `TM-§1.3` | what a local entry means | §3.12.3 |
+| `TM-§1.4` | GPT-2's 98 templates | §3.10 |
+| `TM-§2` | digest item 1b | §4.8 |
+| `TM-§3` | `assert_parameters()` for templates | §3.11; what it gives in §3.12.4 |
+| `TM-§4` | the verifier's evaluation of templates | §4.7.5 |
+| `TM-§4.1` | `prefix`, `shift_diag` | §4.7.5 |
+| `TM-§4.2` | one pair of a row kind and a column kind | §4.7.5 |
+| `TM-§4.3` | the cost for GPT-2; a bound on it | §4.7.5; the bound in `docs/FORMAT.md` §14.4 |
+| `TM-§4.4` | the row sum of a packed range by two `prefix` | §4.7.5 (`prefix`) |
+| `TM-§5` | the layout with templates; the honest prover | §3.10; the prover in the introduction |
+| `TM-§6` | tests | Dropped (tests); the refusals it lists are §3.11 |
+| `TM-§7` | sentences of earlier texts that the addendum changes | Dropped (incorporated) |
+| `TM-§8` | for information: the prover's memory | Dropped (information) |
+| `Prop 4.7` (with `TM-§`) | the bound on the multiplications of the templates' evaluation | `docs/FORMAT.md` §14.4 |
 | `V2-Q1` | stored value at unused positions of used slots | §5.1.1, §5.2 |
 | `V2-Q2` | the weight layout rule | §5.2 |
 | `V2-Q3` | parameter strings of the BitZ blocks; prefixed labels | §6.1, §6.2 |
@@ -1662,7 +1940,7 @@ supported rounding blocks), `V2-Qn` (questions on the specification and their an
 | `V2-Q30` | the rule for `T` against float GPT-2 | §7; §1.3 |
 | `V2-Q31` | one `T` per parameter set; float reference | §0.4, §7 |
 | `V2-Q34` | the margin block's hypotheses; `T > ε` | §3.11 |
-| `V2-Q37` | the verifier's matrices: own build, once per shape | §3.8; route (b) in §7 |
+| `V2-Q37` | the verifier's matrices: own build, once per shape; route (b) | §3.8; route (b) is §3.12 and §4.7.5; a commitment to the matrices in §7 |
 | `V2-Q39` | overlaps of packed placements | §3.11 |
 | `V2-Q40` | the parameter set F47; the disclaimer's number | §0.4, §1.3 |
 | `V2-Q41` | the numeric security level | §2 |

@@ -161,6 +161,9 @@ target/release/ni-prove --data-dir $W/export --model F47 --out $W/proof --matric
 target/release/ni-verify --data-dir $W/export --model F47 --in $W/proof --matrices stream --shape $W/shape
 ```
 
+**Without matrix files:** `script.generate` replaces the compiler and `ni-v2-shape` in these steps. docs/OPTIONS.md,
+"The generator", has the commands. It makes another statement, so its proof has another md5.
+
 ## 6. Run-time settings that do not change the proof
 
 `RAYON_NUM_THREADS`, `BITZ_LEAN_J`, `BITZ_W_STORE`/`BITZ_W_SCRATCH`, `BITZ_MEM_TARGET_GIB`,

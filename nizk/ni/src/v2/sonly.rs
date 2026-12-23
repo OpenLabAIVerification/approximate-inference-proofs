@@ -106,6 +106,11 @@ impl RowsOf {
     }
 }
 
+/// The integer passes over both structures of a matrix source; the approximate rows' residuals if asked.
+fn both<S: super::matsrc::MatSource>(src: &S, ints: &super::lean::IntCols, row_bits: u32, want: Option<u32>) -> (Result<super::lean::IntOut, String>, Result<super::lean::IntOut, String>) {
+    rayon::join(|| super::lean::int_pass_src(src, false, ints, row_bits, true, want), || super::lean::int_pass_src(src, true, ints, row_bits, true, None))
+}
+
 fn set_bit(bits: &mut [u8], r: usize) {
     bits[r / 8] |= 1 << (r % 8);
 }
@@ -116,7 +121,9 @@ pub(super) fn e_f64(e: &Integer, row_bits: u32) -> f64 {
     m * 2f64.powi(x as i32 - 2 * row_bits as i32)
 }
 
-pub fn run(dir: &Path, witness: Option<&Path>, statement: Option<&Path>, zero_prefix: Option<&Path>, residuals: Option<&Path>) -> Result<Value, String> {
+/// `expand`: for an instance with templates, expand them into the six matrices first (`--matrices
+/// memory`), instead of making the rows from them.
+pub fn run(dir: &Path, witness: Option<&Path>, statement: Option<&Path>, zero_prefix: Option<&Path>, residuals: Option<&Path>, expand: bool) -> Result<Value, String> {
     let t_all = Instant::now();
     let mut secs = serde_json::Map::new();
     let mut tick = |name: &str, t: Instant| {
@@ -124,6 +131,9 @@ pub fn run(dir: &Path, witness: Option<&Path>, statement: Option<&Path>, zero_pr
     };
     let t = Instant::now();
     let l = format::load(dir)?;
+    if !l.instance.templates.is_empty() && super::lean::config()?.is_none() {
+        return Err("--s-only reads templates with the lean prover only (the default, --prover lean or BITZ_LEAN=1)".into());
+    }
     tick("load and check the instance", t);
     let t = Instant::now();
     let (st, f) = format::prover_inputs(dir, &l, witness, statement)?;
@@ -156,7 +166,14 @@ pub fn run(dir: &Path, witness: Option<&Path>, statement: Option<&Path>, zero_pr
     let rows = if super::lean::config()?.is_some() {
         let ints = super::lean::IntCols::new(inst, &st, &f, &theta)?;
         let want = residuals.is_some().then_some(row_bits);
-        let (la, le) = rayon::join(|| super::lean::int_pass_with(&inst.approx, &ints, row_bits, true, want), || super::lean::int_pass(&inst.exact, &ints, row_bits, true));
+        let (la, le) = if inst.templates.is_empty() {
+            rayon::join(|| super::lean::int_pass_with(&inst.approx, &ints, row_bits, true, want), || super::lean::int_pass(&inst.exact, &ints, row_bits, true))
+        } else if expand {
+            let mats = super::tmpl::expand(inst)?;
+            both(&super::matsrc::CsrMats::from_matrices(mats.each_ref()), &ints, row_bits, want)
+        } else {
+            both(&super::matgen::TmplMats::new(inst)?, &ints, row_bits, want)
+        };
         RowsOf::Lean(la?, le?)
     } else {
         let asg = Assignment::build(inst, &st, &f, |x| theta.t(x))?;
