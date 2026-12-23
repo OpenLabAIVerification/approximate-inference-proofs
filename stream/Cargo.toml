@@ -6,7 +6,7 @@ edition = "2024"
 [dependencies]
 criterion = "0.6.0"
 memmap2 = "0.9.5"
-rand = "0.9.1"
+rand = "0.10.5"
 
 [[bench]]
 name = "bench"
