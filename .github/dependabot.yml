@@ -19,6 +19,9 @@ updates:
     # rehype-katex brings its own KaTeX, and the style sheet must be of the same version.
     ignore:
       - dependency-name: katex
+      # `astro check` does not support TypeScript 7 yet.
+      - dependency-name: typescript
+        versions: [">=7"]
     groups:
       website:
         patterns: ["*"]
