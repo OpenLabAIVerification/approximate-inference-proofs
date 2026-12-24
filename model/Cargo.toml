@@ -10,13 +10,13 @@ anyhow = "1.0"
 rug = "1.28.1"
 onnx-extractor = "0.3.3"
 clap = { version = "4.5.57", features = ["derive"] }
-criterion = "0.6.0"
 num-traits = "0.2"
 twofloat = "0.8.4"
 rayon = "1.11.0"
 i256 = { version = "0.2.2", features = ["i512"] }
 
 [dev-dependencies]
+criterion = "0.6.0"
 tract-onnx = "0.22.1"
 
 [[bench]]

@@ -20,8 +20,8 @@ use std::time::Instant;
 use model::F128;
 use parse::mat::{Matrix, MatrixData};
 use serde_json::json;
-use spain::executor::{SpainExecutor, build_spain_executor};
 use spain::prover::{ProverState, scale_factor};
+use spain::witness_gen::{OnnxExecutor, build_executor};
 
 const TOP: usize = 8;
 
@@ -170,13 +170,12 @@ fn main() {
     let sfb: u32 = args.get(3).map(|s| s.parse().expect("scale_factor_bits")).unwrap_or(75);
 
     let t = Instant::now();
-    let (wit_exec, metadata) = build_spain_executor::<F128>(model_name.clone(), data_dir, true);
-    let mut prover: ProverState<i128, F128, SpainExecutor<F128, i128>> = ProverState::new(
+    let (wit_exec, metadata) = build_executor::<F128>(model_name.clone(), data_dir, true);
+    let mut prover: ProverState<i128, F128, OnnxExecutor<F128>> = ProverState::new(
         wit_exec,
         scale_factor::<F128>(sfb as usize),
         metadata.clone(),
         1,
-        false,
     );
     let t_matrices = t.elapsed().as_secs_f64();
 

@@ -112,7 +112,7 @@ with a [sum-check you can try to cheat](https://openlabaiverification.github.io/
 | `nizk/` | The proof system: field, codes, Merkle trees, transcript, BitZ (`bitz`), and the executor, prover and verifier (`ni`) |
 | `circuit/` | The front end, in Python: from GPT-2 to constraints. `v2/` is the compiler, `v3/` the generator, the rest is Spain's |
 | `model/`, `parse/`, `stream/`, `ff/` | Spain's ONNX executor, matrix files and field arithmetic, with changes |
-| `spain/`, `dark/`, `iop/`, `protocol/`, `eval-utils/` | Spain's interactive proof system. `nizk/ni` reuses its witness and sum-check code, not its commitment (`dark/`) |
+| `spain/`, `iop/` | The witness and sum-check code that `nizk/ni` reuses from Spain. Spain's interactive proof system and its commitment were removed |
 | `tools/` | The pinned GPT-2 conversion and the smoke test |
 | `docs/` | [PROTOCOL.md](docs/PROTOCOL.md) (the specification), [protocol_rom.pdf](docs/protocol_rom.pdf) (a 9-page note), [FORMAT.md](docs/FORMAT.md), [BUILD.md](docs/BUILD.md), [OPTIONS.md](docs/OPTIONS.md) |
 | `website/` | The documentation site, which also renders `docs/` |
@@ -129,4 +129,4 @@ in private: [SECURITY.md](SECURITY.md).
 [Spain](https://github.com/nomaxg/spain) (DeStefano et al., OSDI'26): please cite it too.
 [NOTICE.md](NOTICE.md) says what was changed.
 
-MIT: see [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+MIT: see [LICENSE](LICENSE).

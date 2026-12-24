@@ -1,4 +1,4 @@
-use model::{AFloat, HighPrecision};
+use model::AFloat;
 use parse::{
     generalized::{HighPrecisionInt, InjectionInfo},
     mat::{Matrix, MatrixData},
@@ -59,17 +59,7 @@ impl Metadata {
         }
         ranges
     }
-
-    pub fn get_witness_size(&self) -> usize {
-        let pub_end = self.num_public_values + self.num_random_values;
-        let wit_end = pub_end + self.num_witness_values;
-        let secondary_wit_end = wit_end + self.num_secondary_witness_values;
-
-        secondary_wit_end + self.num_secondary_constraint_variables
-    }
 }
-
-pub const DEFAULT_DATA_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../circuit/export");
 
 pub fn data_file(data_dir: &Path, filename: &str) -> PathBuf {
     data_dir.join(filename)
@@ -79,25 +69,6 @@ pub fn import_metadata(data_dir: &Path, model: &str) -> Metadata {
     let meta_file = data_file(data_dir, format!("{model}/meta.json").as_str());
     let contents = std::fs::read_to_string(meta_file).expect("Failed to read meta.json");
     serde_json::from_str::<Metadata>(&contents).expect("Failed to parse meta.json")
-}
-
-// given scale_factor, load in a, b, c as matrices i64 form
-pub fn import_r1cs0(
-    data_dir: &Path,
-    model: &str,
-    scale_factor: AFloat,
-    verbose: bool,
-) -> (Matrix<i64>, Matrix<i64>, Matrix<i64>) {
-    import_r1cs0_int_deprecated::<i64>(data_dir, model, scale_factor, verbose)
-}
-
-pub fn import_r1cs0_i128(
-    data_dir: &Path,
-    model: &str,
-    scale_factor: AFloat,
-    verbose: bool,
-) -> (Matrix<i128>, Matrix<i128>, Matrix<i128>) {
-    import_r1cs0_int_deprecated::<i128>(data_dir, model, scale_factor, verbose)
 }
 
 pub trait FromF64Matrix: Clone + Default + PartialEq + HighPrecisionInt {
@@ -113,15 +84,6 @@ pub trait FromF64Matrix: Clone + Default + PartialEq + HighPrecisionInt {
     }
 }
 impl<T> FromF64Matrix for T where T: Clone + Default + PartialEq + HighPrecisionInt {}
-
-pub trait FromHPMatrix: Clone + Default + PartialEq {
-    type T: HighPrecision;
-    fn hp_to_int(
-        matrix: &Matrix<Self::T>,
-        scale_factor: Self::T,
-        shift: Option<usize>,
-    ) -> Matrix<Self>;
-}
 
 pub fn import_sub_r1cs<T: FromF64Matrix>(
     data_dir: &Path,
@@ -254,174 +216,4 @@ pub fn import_full_r1cs<T: FromF64Matrix>(
     } else {
         panic!("invalid path (deprecated model?)");
     }
-}
-
-//
-// ========== Below are deprecated, used for non-interactive simulate only =======
-//
-
-pub fn import_raw_r1cs_deprecated(
-    data_dir: &Path,
-    model: &str,
-    verbose: bool,
-) -> R1CSMatrices<f64> {
-    if verbose {
-        eprintln!("Importing R1CS for model: {}", model);
-    }
-    // open data files
-    let a = data_file(data_dir, format!("{model}/A0.bin").as_str());
-    let b = data_file(data_dir, format!("{model}/B0.bin").as_str());
-    let c = data_file(data_dir, format!("{model}/C0.bin").as_str());
-    // load to matrices
-    let (_, a) = Matrix::<f64>::from_file(&a).expect("Failed to read matrix A");
-    let (_, b) = Matrix::<f64>::from_file(&b).expect("Failed to read matrix B");
-    let (_, c) = Matrix::<f64>::from_file(&c).expect("Failed to read matrix C");
-    // print dimensions of a
-    if verbose {
-        eprintln!("A: {} rows, {} columns", a.height(), a.width());
-        eprintln!("B: {} rows, {} columns", b.height(), b.width());
-        eprintln!("C: {} rows, {} columns", c.height(), c.width());
-    }
-    R1CSMatrices { a, b, c }
-}
-
-pub fn import_full_r1cs_int_deprecated<T: FromF64Matrix>(
-    data_dir: &Path,
-    model: &str,
-    scale_factor: AFloat,
-    metadata: &Metadata,
-    z: &Matrix<T>,
-    verbose: bool,
-) -> R1CSMatrices<T> {
-    if verbose {
-        eprintln!("Importing full R1CS for model: {model}");
-    }
-    let (a0, b0, c0) =
-        import_r1cs0_int_deprecated::<T>(data_dir, model, scale_factor.clone(), verbose);
-    if metadata.num_secondary_witness_values == 0
-        && metadata.num_secondary_constraint_variables == 0
-    {
-        R1CSMatrices {
-            a: Matrix::stack_sparse_matrices(vec![&a0]),
-            b: Matrix::stack_sparse_matrices(vec![&b0]),
-            c: Matrix::stack_sparse_matrices(vec![&c0]),
-        }
-    } else if metadata.num_secondary_constraint_variables == 0
-        && metadata.num_secondary_witness_values > 0
-    {
-        let (a1, b1, c1) =
-            import_r1cs1_int_deprecated::<T>(data_dir, model, scale_factor, metadata, z, verbose);
-        R1CSMatrices {
-            a: Matrix::stack_sparse_matrices(vec![&a0, &a1]),
-            b: Matrix::stack_sparse_matrices(vec![&b0, &b1]),
-            c: Matrix::stack_sparse_matrices(vec![&c0, &c1]),
-        }
-    } else {
-        panic!("deprecated path");
-    }
-}
-
-pub fn import_witness_int_deprecated<T: FromF64Matrix>(
-    data_dir: &Path,
-    model: &str,
-    metadata: &Metadata,
-    scale_factor: AFloat,
-    verbose: bool,
-) -> Matrix<T> {
-    if verbose {
-        eprintln!("Importing witness for model: {}", model);
-    }
-    let z = data_file(data_dir, format!("{}/Z.bin", model).as_str());
-    let (_, z) = Matrix::from_file(&z).expect("Failed to read Z");
-    let mut z = T::f64_to_int(&z, scale_factor, None);
-    z.set_ranges(&metadata.get_ranges());
-    z
-}
-
-pub fn import_witness_raw_deprecated(
-    data_dir: &Path,
-    model: &str,
-    metadata: &Metadata,
-    verbose: bool,
-) -> Matrix<f64> {
-    if verbose {
-        eprintln!("Importing witness for model: {}", model);
-    }
-    let z = data_file(data_dir, format!("{}/Z.bin", model).as_str());
-    let (_, mut z) = Matrix::from_file(&z).expect("Failed to read Z");
-    z.set_ranges(&metadata.get_ranges());
-    z
-}
-
-pub fn import_r1cs0_int_deprecated<T: FromF64Matrix>(
-    data_dir: &Path,
-    model: &str,
-    scale_factor: AFloat,
-    verbose: bool,
-) -> (Matrix<T>, Matrix<T>, Matrix<T>) {
-    if verbose {
-        eprintln!("Importing R1CS for model: {}", model);
-    }
-    // open data files
-    let a = data_file(data_dir, format!("{model}/A0.bin").as_str());
-    let b = data_file(data_dir, format!("{model}/B0.bin").as_str());
-    let c = data_file(data_dir, format!("{model}/C0.bin").as_str());
-    // load to matrices
-    let (_, a) = Matrix::from_file(&a).expect("Failed to read matrix A");
-    let (_, b) = Matrix::from_file(&b).expect("Failed to read matrix B");
-    let (_, c) = Matrix::from_file(&c).expect("Failed to read matrix C");
-    // print dimensions of a
-    if verbose {
-        eprintln!("A: {} rows, {} columns", a.height(), a.width());
-        eprintln!("B: {} rows, {} columns", b.height(), b.width());
-        eprintln!("C: {} rows, {} columns", c.height(), c.width());
-    }
-    // convert all matrices to integer precision
-    (
-        T::f64_to_int(&a, scale_factor.clone(), None),
-        T::f64_to_int(&b, scale_factor.clone(), None),
-        T::f64_to_int(&c, scale_factor, None),
-    )
-}
-
-pub fn import_r1cs1_int_deprecated<T: FromF64Matrix>(
-    data_dir: &Path,
-    model: &str,
-    scale_factor: AFloat,
-    metadata: &Metadata,
-    z: &Matrix<T>,
-    verbose: bool,
-) -> (Matrix<T>, Matrix<T>, Matrix<T>) {
-    if verbose {
-        eprintln!("Importing R1CS for model: {}", model);
-    }
-    // open data files
-    let a = data_file(data_dir, format!("{model}/A1.bin").as_str());
-    let b = data_file(data_dir, format!("{model}/B1.bin").as_str());
-    let c = data_file(data_dir, format!("{model}/C1.bin").as_str());
-    // load to matrices
-    let (_, a) = Matrix::from_file(&a).expect("Failed to read matrix A1");
-    let (_, b) = Matrix::from_file(&b).expect("Failed to read matrix B1");
-    let (_, c) = Matrix::from_file(&c).expect("Failed to read matrix C1");
-    // print dimensions of a
-    if verbose {
-        eprintln!("A1: {} rows, {} columns", a.height(), a.width());
-        eprintln!("B1: {} rows, {} columns", b.height(), b.width());
-        eprintln!("C1: {} rows, {} columns", c.height(), c.width());
-    }
-    // convert all matrices to integer precision
-    let z = if let MatrixData::Dense(z) = z.data() {
-        z.clone().iter().copied().collect::<Vec<_>>()
-    } else {
-        panic!()
-    };
-    (
-        T::f64_to_int(
-            &a,
-            scale_factor.clone(),
-            Some(metadata.secondary_witness_shift()),
-        ),
-        T::f64_to_int(&b, scale_factor, None),
-        T::f64_index_to_int(&c, &z, metadata.r_vec_shift()),
-    )
 }
