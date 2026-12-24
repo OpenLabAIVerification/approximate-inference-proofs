@@ -592,9 +592,9 @@ checksum = "dfa686283ad6dd069f105e5ab091b04c62850d3e4cf5d67debad1933f55023df"
 
 [[package]]
 name = "i256"
-version = "0.2.3"
+version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a8ef3cf3581bc32d50c9e593ff6bad06c85054861ea6cc640660d73490c2c316"
+checksum = "71f322bef38504278e52119d503bb89ac1fb7fb6cdff10a5c33bea43541a2fba"
 
 [[package]]
 name = "indexmap"
