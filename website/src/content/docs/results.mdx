@@ -4,11 +4,10 @@ description: Time, memory and proof size, measured up to 64 + 64 tokens and proj
 ---
 
 import Bars from "../../components/Bars.astro";
-import circuit from "../../data/circuit.json";
 import results from "../../data/results.json";
 
 export const run = results.runs[1];
-export const parts = circuit.proof_bytes_computed;
+export const parts = run.proof_parts;
 export const total = Object.values(parts).reduce((a, b) => a + b, 0);
 export const part = (label, note, value) => ({
   label,
@@ -58,8 +57,7 @@ Twice the tokens take about twice the time to prove, and 4% more proof.
     part("Constraints and products", "everything about GPT-2", parts.constraints),
   ]}
 >
-  Computed from the file format for 64 + 64 tokens, with the expected number of distinct rows. The total is 0.6% above the
-  measured proof.
+  Counted in the measured proof for 64 + 64 tokens. The parts add up to its 1,299,627 B.
 </Bars>
 
 Almost all of the proof opens the two commitments. The part that is about GPT-2 itself is 19 kB.

@@ -51,6 +51,7 @@ On x86-64 Linux, with [rustup](https://rustup.rs) and [uv](https://docs.astral.s
 sudo apt-get install -y build-essential m4 protobuf-compiler curl
 git clone https://github.com/OpenLabAIVerification/approximate-inference-proofs.git
 cd approximate-inference-proofs
+export CC="gcc -std=gnu17"  # needed with GCC 15 or newer, no effect with an older one
 make smoke
 ```
 
@@ -72,8 +73,9 @@ An accepted proof states, for the prompt and the claimed reply:
 
 - **A forward pass exists** with the committed weights: those of `openai-community/gpt2`, rounded to
   multiples of `2^−32`.
-- **It is accurate.** Exact steps hold exactly. Approximate steps (GELU, softmax, LayerNorm) have an
-  error of at most `ε = 2^−24`, as the 2-norm over all of them together.
+- **It is accurate.** Exact steps hold exactly. Approximate steps (GELU, softmax, LayerNorm and
+  the rounding of each matrix product) have an error of at most `ε = 2^−24`, as the 2-norm over all
+  of them together.
 - **The reply is greedy.** At every position, the logit of the reply token beats every other by at
   least `T − ε`. With the specification's `T = 2^−23`, that is `2^−24`.
 
@@ -82,14 +84,15 @@ An accepted proof states, for the prompt and the claimed reply:
 claim the second token. The honest prover refuses to prove a margin below `T` (exit code 3).
 
 **Security.** A prover that makes `2^64` SHA-256 queries passes a false statement with probability of
-about `2^−36`, with SHA-256 modelled as a random oracle. There is no trusted setup and no algebraic
-assumption. One deviation is recorded: random primes are tested with Baillie-PSW, which is not proved
-correct at 128 bits. [§2](docs/PROTOCOL.md#2-soundness) of the specification has the exact bound.
+at most about `2^−36`, with SHA-256 modelled as a random oracle. There is no trusted setup and no
+algebraic assumption. One deviation is recorded: random primes are tested with Baillie-PSW, which is
+not proved correct at 128 bits. [§2](docs/PROTOCOL.md#2-soundness) of the specification has the exact
+bound.
 
 ## How it works
 
-1. **Write the pass as equations:** 128.5 million rows at 64 + 64 tokens. Matrix products are 18.8
-   billion multiplications, but cost only one row per output.
+1. **Write the pass as equations:** 128.5 million rows at 64 + 64 tokens. GPT-2's matrix products
+   are 13.6 billion multiplications, but cost only one row per output.
 2. **Reduce them to one random point,** with sum-checks.
 3. **Open the commitments there,** with Merkle trees and Reed-Solomon codes (BitZ and Ligerito).
 
