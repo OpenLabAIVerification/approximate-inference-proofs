@@ -1,3 +1,4 @@
+use anyhow::{Result, ensure};
 use ndarray::{Array, ArrayD, ArrayViewD, Axis, Slice, concatenate, stack};
 use rayon::prelude::*;
 use onnx_extractor::{DataType, OnnxTensor};
@@ -153,6 +154,26 @@ pub fn op_identity<T: HighPrecision>(
     );
 }
 
+/// The values of a tensor stored in the ONNX file, one per `N` bytes. ONNX stores raw data in
+/// little-endian order, so `from_le` is `f32::from_le_bytes` or the same function of another type.
+pub(crate) fn tensor_values<const N: usize, E>(
+    tensor: &OnnxTensor,
+    from_le: fn([u8; N]) -> E,
+) -> Result<Vec<E>> {
+    let data = tensor.data()?;
+    let bytes = data.as_slice()?;
+    ensure!(
+        bytes.len().is_multiple_of(N),
+        "tensor {}: {} bytes of data is not a multiple of {N}",
+        tensor.name(),
+        bytes.len()
+    );
+    Ok(bytes
+        .chunks_exact(N)
+        .map(|c| from_le(c.try_into().unwrap()))
+        .collect())
+}
+
 // constant will be stored in type T no matter what onnx file says
 pub fn op_constant<T: HighPrecision>(
     tensors: &mut HashMap<String, Tensor<T>>,
@@ -161,20 +182,17 @@ pub fn op_constant<T: HighPrecision>(
 ) {
     let shape = in1.shape().iter().map(|v| *v as usize).collect::<Vec<_>>();
     let data = match in1.data_type() {
-        DataType::Int64 => in1
-            .copy_data_as::<i64>()
+        DataType::Int64 => tensor_values(in1, i64::from_le_bytes)
             .unwrap()
             .iter()
             .map(|v| T::from_i64(*v).unwrap())
             .collect(),
-        DataType::Double => in1
-            .copy_data_as::<f64>()
+        DataType::Double => tensor_values(in1, f64::from_le_bytes)
             .unwrap()
             .iter()
             .map(|v| T::from_f64(*v).unwrap())
             .collect(),
-        DataType::Float => in1
-            .copy_data_as::<f32>()
+        DataType::Float => tensor_values(in1, f32::from_le_bytes)
             .unwrap()
             .iter()
             .map(|v| T::from_f32(*v).unwrap())
@@ -918,5 +936,62 @@ mod b5_tests {
             let (av, bv) = (at.view().reversed_axes(), bt.view().reversed_axes());
             assert_eq!(bits(&do_matmul_par(av.clone(), bv.clone())), bits(&do_matmul_serial(av, bv)), "T {m}x{k}x{n}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tensor_values_tests {
+    //! The values read from an ONNX file, for both ways it can store them.
+    use super::*;
+    use onnx_extractor::OnnxModel;
+
+    /// A protobuf field that holds bytes. Every length in these tests is below 128.
+    fn field(number: u8, body: &[u8]) -> Vec<u8> {
+        assert!(body.len() < 128);
+        [&[number << 3 | 2, body.len() as u8], body].concat()
+    }
+
+    /// A model with one initializer "t" of `len` values, its data in the field `number`.
+    fn model(data_type: u8, len: u8, number: u8, data: &[u8]) -> OnnxModel {
+        let tensor = [
+            vec![1 << 3, len, 2 << 3, data_type],
+            field(8, b"t"),
+            field(number, data),
+        ]
+        .concat();
+        OnnxModel::load_from_bytes(field(7, &field(5, &tensor))).unwrap()
+    }
+
+    const RAW: u8 = 9;
+
+    #[test]
+    fn raw_and_typed_data_give_the_stored_values() {
+        let f = [1.5f32, -0.0, f32::MIN_POSITIVE];
+        let bytes: Vec<u8> = f.iter().flat_map(|v| v.to_le_bytes()).collect();
+        for number in [RAW, 4] {
+            let m = model(1, 3, number, &bytes);
+            let got = tensor_values(&m.tensors()["t"], f32::from_le_bytes).unwrap();
+            assert_eq!(got.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), f.map(f32::to_bits));
+        }
+        let d = [0.1f64, -0.0, 1e300];
+        let bytes: Vec<u8> = d.iter().flat_map(|v| v.to_le_bytes()).collect();
+        for number in [RAW, 10] {
+            let m = model(11, 3, number, &bytes);
+            let got = tensor_values(&m.tensors()["t"], f64::from_le_bytes).unwrap();
+            assert_eq!(got.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), d.map(f64::to_bits));
+        }
+        let i = [-1i64, 0, i64::MAX];
+        let bytes: Vec<u8> = i.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let m = model(7, 3, RAW, &bytes);
+        assert_eq!(tensor_values(&m.tensors()["t"], i64::from_le_bytes).unwrap(), i);
+        // The typed field stores integers as varints.
+        let m = model(7, 3, 7, &[5, 0, 0xac, 0x02]);
+        assert_eq!(tensor_values(&m.tensors()["t"], i64::from_le_bytes).unwrap(), [5, 0, 300]);
+    }
+
+    #[test]
+    fn data_that_ends_inside_a_value_is_an_error() {
+        let m = model(1, 2, RAW, &[0; 7]);
+        assert!(tensor_values(&m.tensors()["t"], f32::from_le_bytes).is_err());
     }
 }

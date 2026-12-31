@@ -55,90 +55,90 @@ fn dispatch<T>(tensors: &mut HashMap<String, Tensor<T>>, op: &OnnxOperation)
 where
     T: HighPrecision + Div<Output = T> + Add<Output = T> + Sub<Output = T> + Mul<Output = T>,
 {
-    match op.op_type.as_str() {
+    match op.op_type() {
         "Slice" => {
             op_slice(
                 tensors,
-                &op.inputs[0],
-                &op.inputs[1],
-                &op.inputs[2],
-                if let Some(axes) = op.inputs.get(3) {
+                &op.inputs()[0],
+                &op.inputs()[1],
+                &op.inputs()[2],
+                if let Some(axes) = op.inputs().get(3) {
                     Some(axes.as_str())
                 } else {
                     None
                 },
-                if let Some(steps) = op.inputs.get(4) {
+                if let Some(steps) = op.inputs().get(4) {
                     Some(steps.as_str())
                 } else {
                     None
                 },
-                &op.outputs[0],
+                &op.outputs()[0],
             );
         }
-        "Add" => op_add(tensors, &op.inputs[0], &op.inputs[1], &op.outputs[0]),
-        "Mul" => op_mul(tensors, &op.inputs[0], &op.inputs[1], &op.outputs[0]),
-        "Sub" => op_sub(tensors, &op.inputs[0], &op.inputs[1], &op.outputs[0]),
-        "Div" => op_div(tensors, &op.inputs[0], &op.inputs[1], &op.outputs[0]),
-        "Identity" => op_identity(tensors, &op.inputs[0], &op.outputs[0]),
-        "Constant" => op_constant(tensors, op.attributes["value"].as_tensor().unwrap(), &op.outputs[0]),
+        "Add" => op_add(tensors, &op.inputs()[0], &op.inputs()[1], &op.outputs()[0]),
+        "Mul" => op_mul(tensors, &op.inputs()[0], &op.inputs()[1], &op.outputs()[0]),
+        "Sub" => op_sub(tensors, &op.inputs()[0], &op.inputs()[1], &op.outputs()[0]),
+        "Div" => op_div(tensors, &op.inputs()[0], &op.inputs()[1], &op.outputs()[0]),
+        "Identity" => op_identity(tensors, &op.inputs()[0], &op.outputs()[0]),
+        "Constant" => op_constant(tensors, op.attributes()["value"].as_tensor().unwrap(), &op.outputs()[0]),
         "ReduceMean" => op_reduce_mean(
             tensors,
-            &op.inputs[0],
-            &op.inputs[1],
-            op.attributes["keepdims"].as_int().unwrap() != 0,
-            &op.outputs[0],
+            &op.inputs()[0],
+            &op.inputs()[1],
+            op.attributes()["keepdims"].as_int().unwrap() != 0,
+            &op.outputs()[0],
         ),
         "ReduceSum" => op_reduce_sum(
             tensors,
-            &op.inputs[0],
-            &op.inputs[1],
-            op.attributes["keepdims"].as_int().unwrap() != 0,
-            &op.outputs[0],
+            &op.inputs()[0],
+            &op.inputs()[1],
+            op.attributes()["keepdims"].as_int().unwrap() != 0,
+            &op.outputs()[0],
         ),
         "ReduceMax" => op_reduce_max(
             tensors,
-            &op.inputs[0],
-            &op.inputs[1],
-            op.attributes["keepdims"].as_int().unwrap() != 0,
-            &op.outputs[0],
+            &op.inputs()[0],
+            &op.inputs()[1],
+            op.attributes()["keepdims"].as_int().unwrap() != 0,
+            &op.outputs()[0],
         ),
-        "Sqrt" => op_sqrt(tensors, &op.inputs[0], &op.outputs[0]),
-        "Round" => op_round(tensors, &op.inputs[0], &op.outputs[0]),
-        "Reciprocal" => op_reciprocal(tensors, &op.inputs[0], &op.outputs[0]),
-        "MatMul" => op_matmul(tensors, &op.inputs[0], &op.inputs[1], &op.outputs[0]),
-        "Equal" => op_equal(tensors, &op.inputs[0], &op.inputs[1], &op.outputs[0]),
-        "Less" => op_less(tensors, &op.inputs[0], &op.inputs[1], &op.outputs[0]),
-        "Greater" => op_greater(tensors, &op.inputs[0], &op.inputs[1], &op.outputs[0]),
+        "Sqrt" => op_sqrt(tensors, &op.inputs()[0], &op.outputs()[0]),
+        "Round" => op_round(tensors, &op.inputs()[0], &op.outputs()[0]),
+        "Reciprocal" => op_reciprocal(tensors, &op.inputs()[0], &op.outputs()[0]),
+        "MatMul" => op_matmul(tensors, &op.inputs()[0], &op.inputs()[1], &op.outputs()[0]),
+        "Equal" => op_equal(tensors, &op.inputs()[0], &op.inputs()[1], &op.outputs()[0]),
+        "Less" => op_less(tensors, &op.inputs()[0], &op.inputs()[1], &op.outputs()[0]),
+        "Greater" => op_greater(tensors, &op.inputs()[0], &op.inputs()[1], &op.outputs()[0]),
         // we treat cast as noop because all tensor types are defined by us (T)
-        "Cast" => op_identity(tensors, &op.inputs[0], &op.outputs[0]),
+        "Cast" => op_identity(tensors, &op.inputs()[0], &op.outputs()[0]),
         "Gather" => op_gather(
             tensors,
-            &op.inputs[0],
-            &op.inputs[1],
-            if let Some(value) = op.attributes.get("axis") { value.as_int().unwrap() } else { 0 },
-            &op.outputs[0],
+            &op.inputs()[0],
+            &op.inputs()[1],
+            if let Some(value) = op.attributes().get("axis") { value.as_int().unwrap() } else { 0 },
+            &op.outputs()[0],
         ),
         "Split" => op_split(
             tensors,
-            &op.inputs[0],
-            &op.inputs[1],
-            if let Some(value) = op.attributes.get("axis") { value.as_int().unwrap() } else { 0 },
-            &op.outputs.iter().map(|v| v.as_str()).collect::<Vec<&str>>(),
+            &op.inputs()[0],
+            &op.inputs()[1],
+            if let Some(value) = op.attributes().get("axis") { value.as_int().unwrap() } else { 0 },
+            &op.outputs().iter().map(|v| v.as_str()).collect::<Vec<&str>>(),
         ),
         "Reshape" => op_reshape(
             tensors,
-            &op.inputs[0],
-            &op.inputs[1],
-            if let Some(value) = op.attributes.get("allow_zero") { value.as_int().unwrap() == 1 } else { false },
-            &op.outputs[0],
+            &op.inputs()[0],
+            &op.inputs()[1],
+            if let Some(value) = op.attributes().get("allow_zero") { value.as_int().unwrap() == 1 } else { false },
+            &op.outputs()[0],
         ),
         "Transpose" => op_transpose(
             tensors,
-            &op.inputs[0],
-            if let Some(value) = op.attributes.get("perm") { Some(value.as_ints().unwrap()) } else { None },
-            &op.outputs[0],
+            &op.inputs()[0],
+            if let Some(value) = op.attributes().get("perm") { Some(value.as_ints().unwrap()) } else { None },
+            &op.outputs()[0],
         ),
-        "Unsqueeze" => op_unsqueeze(tensors, &op.inputs[0], &op.inputs[1], &op.outputs[0]),
+        "Unsqueeze" => op_unsqueeze(tensors, &op.inputs()[0], &op.inputs()[1], &op.outputs()[0]),
         _ => {
             panic!("unkown operation: {:?}", op);
         }
@@ -174,10 +174,10 @@ where
         let mut last: HashMap<&str, usize> = HashMap::new();
         let mut produced: HashSet<&str> = HashSet::new();
         for (s, op) in ops.iter().enumerate() {
-            for x in op.inputs.iter().filter(|x| !x.is_empty()) {
+            for x in op.inputs().iter().filter(|x| !x.is_empty()) {
                 last.insert(x.as_str(), s);
             }
-            for o in op.outputs.iter().filter(|o| !o.is_empty()) {
+            for o in op.outputs().iter().filter(|o| !o.is_empty()) {
                 produced.insert(o.as_str());
             }
         }
@@ -202,17 +202,17 @@ where
             let op_timer = Instant::now();
             dispatch(&mut self.tensors, op);
             if timing::enabled() {
-                timing::add(format!("op/{}", op.op_type), op_timer.elapsed().as_secs_f64());
+                timing::add(format!("op/{}", op.op_type()), op_timer.elapsed().as_secs_f64());
             }
             st.ops += 1;
-            for o in op.outputs.iter().filter(|o| !o.is_empty()) {
+            for o in op.outputs().iter().filter(|o| !o.is_empty()) {
                 live += self.tensors.get(o.as_str()).map_or(0, len_of);
             }
             if live > st.peak_live_values {
                 st.peak_live_values = live;
-                st.peak_at = format!("{} {}", op.op_type, op.name);
+                st.peak_at = format!("{} {}", op.op_type(), op.name());
             }
-            for o in op.outputs.iter().filter(|o| !o.is_empty()) {
+            for o in op.outputs().iter().filter(|o| !o.is_empty()) {
                 if to_sink.contains(o.as_str()) && !sunk.contains(o.as_str()) {
                     let a = self.tensors[o.as_str()].data.as_ref().expect("an operation left its output empty");
                     sink(o, a);
@@ -222,12 +222,12 @@ where
             }
             // Drop the inputs this operation read last, and the outputs nobody reads.
             let mut dead: Vec<&str> = op
-                .inputs
+                .inputs()
                 .iter()
                 .filter(|x| !x.is_empty() && last.get(x.as_str()) == Some(&s))
                 .map(String::as_str)
                 .collect();
-            dead.extend(op.outputs.iter().filter(|o| !o.is_empty() && !last.contains_key(o.as_str())).map(String::as_str));
+            dead.extend(op.outputs().iter().filter(|o| !o.is_empty() && !last.contains_key(o.as_str())).map(String::as_str));
             for x in dead {
                 if keep.contains(x) {
                     continue;
