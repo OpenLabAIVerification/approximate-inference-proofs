@@ -60,7 +60,7 @@ target/release/ni-verify --data-dir $W/gen --model F47 --in  $W/gen-proof
 - Prompts and replies are token ids. The prompt and the reply together must be a power of two, from 2 to 1,024 tokens.
 - The verifier must make its own instance, and never take one from the prover.
 - The commands above repeat the smoke test's prompt and reply. For your own, change `--prompt`, `--reply-len` and `--reply`, and give `--out` a new directory.
-- `--reply` must be the greedy reply. `ni-v2-witness` runs GPT-2 on the prompt and the reply, and refuses with exit code 3 if a token of the reply is not the highest one by at least the threshold T: a wrong reply, or two tokens nearly tied. No proof is written.
+- `--reply` must be the greedy reply. `script.reply`, with the same `--theta-store`, `--prompt` and `--reply-len`, prints it. `ni-v2-witness` runs GPT-2 on the prompt and the reply, and refuses with exit code 3 if a token of the reply is not the highest one by at least the threshold T: a wrong reply, or two tokens nearly tied. No proof is written.
 - The generator's default threshold is T = 2<sup>−12</sup>. `--margin-t 47:2^-23` gives the one in [What is proved](/approximate-inference-proofs/what-is-proved/).
 
 [Options](/approximate-inference-proofs/reference/options/) lists every flag, and [Build and platforms](/approximate-inference-proofs/reference/build/) what was checked on which machine.

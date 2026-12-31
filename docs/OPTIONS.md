@@ -149,6 +149,19 @@ target/release/ni-verify --data-dir $W/gen --model F47 --in $W/gen-proof
 The verifier accepts, and `md5sum $W/gen-proof/proof.bin` gives `60a1118d48ecae6a7f518f83801bb821` (909707 bytes) if the
 store's `cm` is docs/BUILD.md's.
 
+## The reply (`python3 -m script.reply`, in `circuit/`)
+
+Writes GPT-2's greedy reply to a prompt, as the `--reply` of `ni-v2-witness` takes it: the token ids,
+comma-separated, on one line. It runs the weights that `cm` denotes in float64, one token at a time.
+**No proof rests on it:** the executor runs the model again in binary128, and refuses a reply that is
+not the committed argmax by at least `T`.
+
+| option | default | what it does |
+|---|---|---|
+| `--theta-store STORE` | required | The weight store that `theta-commit` made. |
+| `--prompt 796,…` | required | The prompt's token ids. |
+| `--reply-len N` | required | The length of the reply. Prompt and reply together: at most 1,024. An end-of-text token does not stop it. |
+
 ## The compiler (`python3 -m script.serialize <model> --protocol-v2`)
 
 | option | default | what it changes |
