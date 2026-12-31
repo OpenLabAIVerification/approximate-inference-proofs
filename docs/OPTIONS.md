@@ -130,8 +130,9 @@ different statements of the same computation,** with different digests and proof
 | `--prompt 796,…` | required | The prompt's token ids. |
 | `--reply-len N` | required | The length of the reply. Prompt and reply together: a power of two from 2 to 1,024. |
 | `--margin-t 47:T,63:T` | `47:2^-12,63:2^-13` | The parameter sets to write, each with its margin threshold `T`. |
-| `--onnx FILE` | one of these two | GPT-2's ONNX graph of any length (`tools/convert_gpt2.py make 1`): the executor's model is made from it, with about 8 to 9 GB of memory in about 30 s. |
+| `--onnx FILE` | one of these three | GPT-2's ONNX graph of any length (`tools/convert_gpt2.py make 1`): the executor's model is made from it, with about 8 to 9 GB of memory in about 30 s. |
 | `--graph-from DIR/exec` | | Links the finished model of an earlier run with the same two lengths and the same store. The model does not depend on the prompt. |
+| `--no-model` | | Writes `instance.json` alone, without `DIR/exec/`: all the verifier needs. No weights are read: of the store, `cm.json` is enough. The file has the same bytes with and without the option. |
 | `--map-file` | off | Also writes `exec/witness_map.bin`, which only `--executor reference` needs: 8 bytes per value, 22 GB at 1,024 tokens. |
 
 From the files of the smoke test (docs/BUILD.md §5; `$W` its work directory, absolute), one token of prompt and
