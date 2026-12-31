@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-sha2 = "0.10.9"
+sha2 = "0.11.3"
 
 [dev-dependencies]
 # Reference oracle for the primality and Montgomery tests only.
