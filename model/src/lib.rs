@@ -44,10 +44,7 @@ where
         let model = OnnxModel::load_from_file(path)?;
         drop(sp);
         let mut tensors = HashMap::new();
-        for tensor_name in model.tensor_names() {
-            let tensor = model
-                .get_tensor(tensor_name)
-                .context("tensor does not exist")?;
+        for tensor in model.tensors().values() {
             tensors.insert(
                 tensor.name().to_string(),
                 Tensor {
@@ -70,8 +67,7 @@ where
                 DataType::Float => Some(
                     Array::from_shape_vec(
                         shape,
-                        tensor
-                            .copy_data_as::<f32>()?
+                        tensor_values(tensor, f32::from_le_bytes)?
                             .par_iter()
                             .map(|v| T::from_f32(*v).unwrap())
                             .collect(),
@@ -81,8 +77,7 @@ where
                 DataType::Double => Some(
                     Array::from_shape_vec(
                         shape,
-                        tensor
-                            .copy_data_as::<f64>()?
+                        tensor_values(tensor, f64::from_le_bytes)?
                             .par_iter()
                             .map(|v| T::from_f64(*v).unwrap())
                             .collect(),
@@ -92,8 +87,7 @@ where
                 DataType::Int64 => Some(
                     Array::from_shape_vec(
                         shape,
-                        tensor
-                            .copy_data_as::<i64>()?
+                        tensor_values(tensor, i64::from_le_bytes)?
                             .par_iter()
                             .map(|v| T::from_f64(*v as f64).unwrap())
                             .collect(),
@@ -131,7 +125,8 @@ where
 
     pub fn get_randomness_shape(&self) -> Option<Vec<usize>> {
         self.model
-            .get_tensor("R")
+            .tensors()
+            .get("R")
             .map(|x| x.shape().iter().map(|&v| v as usize).collect())
     }
 
@@ -290,197 +285,197 @@ where
         let ops: Vec<_> = self.model.execution_order().unwrap().into_iter().collect();
         for op in ops.iter() {
             let op_timer = Instant::now();
-            match op.op_type.as_str() {
+            match op.op_type() {
                 "Slice" => {
                     op_slice(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        &op.inputs[2],
-                        if let Some(axes) = op.inputs.get(3) {
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        &op.inputs()[2],
+                        if let Some(axes) = op.inputs().get(3) {
                             Some(axes.as_str())
                         } else {
                             None
                         },
-                        if let Some(steps) = op.inputs.get(4) {
+                        if let Some(steps) = op.inputs().get(4) {
                             Some(steps.as_str())
                         } else {
                             None
                         },
-                        &op.outputs[0],
+                        &op.outputs()[0],
                     );
                 }
                 "Add" => {
                     op_add(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        &op.outputs[0],
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        &op.outputs()[0],
                     );
                 }
                 "Mul" => {
                     op_mul(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        &op.outputs[0],
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        &op.outputs()[0],
                     );
                 }
                 "Sub" => {
                     op_sub(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        &op.outputs[0],
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        &op.outputs()[0],
                     );
                 }
                 "Div" => {
                     op_div(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        &op.outputs[0],
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        &op.outputs()[0],
                     );
                 }
                 "Identity" => {
-                    op_identity(&mut self.tensors, &op.inputs[0], &op.outputs[0]);
+                    op_identity(&mut self.tensors, &op.inputs()[0], &op.outputs()[0]);
                 }
                 "Constant" => {
                     op_constant(
                         &mut self.tensors,
-                        op.attributes["value"].as_tensor().unwrap(),
-                        &op.outputs[0],
+                        op.attributes()["value"].as_tensor().unwrap(),
+                        &op.outputs()[0],
                     );
                 }
                 "ReduceMean" => {
                     op_reduce_mean(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        op.attributes["keepdims"].as_int().unwrap() != 0,
-                        &op.outputs[0],
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        op.attributes()["keepdims"].as_int().unwrap() != 0,
+                        &op.outputs()[0],
                     );
                 }
                 "ReduceSum" => {
                     op_reduce_sum(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        op.attributes["keepdims"].as_int().unwrap() != 0,
-                        &op.outputs[0],
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        op.attributes()["keepdims"].as_int().unwrap() != 0,
+                        &op.outputs()[0],
                     );
                 }
                 "ReduceMax" => {
                     op_reduce_max(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        op.attributes["keepdims"].as_int().unwrap() != 0,
-                        &op.outputs[0],
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        op.attributes()["keepdims"].as_int().unwrap() != 0,
+                        &op.outputs()[0],
                     );
                 }
                 "Sqrt" => {
-                    op_sqrt(&mut self.tensors, &op.inputs[0], &op.outputs[0]);
+                    op_sqrt(&mut self.tensors, &op.inputs()[0], &op.outputs()[0]);
                 }
                 "Round" => {
-                    op_round(&mut self.tensors, &op.inputs[0], &op.outputs[0]);
+                    op_round(&mut self.tensors, &op.inputs()[0], &op.outputs()[0]);
                 }
                 "Reciprocal" => {
-                    op_reciprocal(&mut self.tensors, &op.inputs[0], &op.outputs[0]);
+                    op_reciprocal(&mut self.tensors, &op.inputs()[0], &op.outputs()[0]);
                 }
                 "MatMul" => {
                     op_matmul(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        &op.outputs[0],
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        &op.outputs()[0],
                     );
                 }
                 "Equal" => {
                     op_equal(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        &op.outputs[0],
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        &op.outputs()[0],
                     );
                 }
                 "Less" => {
                     op_less(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        &op.outputs[0],
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        &op.outputs()[0],
                     );
                 }
                 "Greater" => {
                     op_greater(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        &op.outputs[0],
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        &op.outputs()[0],
                     );
                 }
                 "Cast" => {
                     // we treat cast as noop because all tensor types are defined by us (T)
-                    op_identity(&mut self.tensors, &op.inputs[0], &op.outputs[0]);
+                    op_identity(&mut self.tensors, &op.inputs()[0], &op.outputs()[0]);
                 }
                 "Gather" => {
                     op_gather(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        if let Some(value) = op.attributes.get("axis") {
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        if let Some(value) = op.attributes().get("axis") {
                             value.as_int().unwrap()
                         } else {
                             0
                         },
-                        &op.outputs[0],
+                        &op.outputs()[0],
                     );
                 }
                 "Split" => {
                     op_split(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        if let Some(value) = op.attributes.get("axis") {
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        if let Some(value) = op.attributes().get("axis") {
                             value.as_int().unwrap()
                         } else {
                             0
                         },
-                        &op.outputs.iter().map(|v| v.as_str()).collect::<Vec<&str>>(),
+                        &op.outputs().iter().map(|v| v.as_str()).collect::<Vec<&str>>(),
                     );
                 }
                 "Reshape" => {
                     op_reshape(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        if let Some(value) = op.attributes.get("allow_zero") {
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        if let Some(value) = op.attributes().get("allow_zero") {
                             value.as_int().unwrap() == 1
                         } else {
                             false
                         },
-                        &op.outputs[0],
+                        &op.outputs()[0],
                     );
                 }
                 "Transpose" => {
                     op_transpose(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        if let Some(value) = op.attributes.get("perm") {
+                        &op.inputs()[0],
+                        if let Some(value) = op.attributes().get("perm") {
                             Some(value.as_ints().unwrap())
                         } else {
                             None
                         },
-                        &op.outputs[0],
+                        &op.outputs()[0],
                     );
                 }
                 "Unsqueeze" => {
                     op_unsqueeze(
                         &mut self.tensors,
-                        &op.inputs[0],
-                        &op.inputs[1],
-                        &op.outputs[0],
+                        &op.inputs()[0],
+                        &op.inputs()[1],
+                        &op.outputs()[0],
                     );
                 }
                 _ => {
@@ -488,12 +483,12 @@ where
                 }
             }
             if timing::enabled() {
-                timing::add(format!("op/{}", op.op_type), op_timer.elapsed().as_secs_f64());
+                timing::add(format!("op/{}", op.op_type()), op_timer.elapsed().as_secs_f64());
             }
             perf_breakdown.insert(
-                op.op_type.clone(),
+                op.op_type().to_string(),
                 perf_breakdown
-                    .get(&op.op_type)
+                    .get(op.op_type())
                     .unwrap_or(&Duration::default())
                     .to_owned()
                     + op_timer.elapsed(),
@@ -503,7 +498,6 @@ where
         for tensor_name in self
             .model
             .get_output_tensors()
-            .iter()
             .map(|t| t.name().to_string())
         {
             ret.insert(

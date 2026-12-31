@@ -8,7 +8,7 @@ ndarray = "0.17.2"
 ndarray-rand = "0.16.0"
 anyhow = "1.0"
 rug = "1.28.1"
-onnx-extractor = "0.3.3"
+onnx-extractor = "0.3.10"
 clap = { version = "4.5.57", features = ["derive"] }
 num-traits = "0.2"
 twofloat = "0.8.4"

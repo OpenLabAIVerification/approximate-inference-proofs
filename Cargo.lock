@@ -1002,10 +1002,11 @@ checksum = "a4895175b425cb1f87721b59f0f286c2092bd4af812243672510e1ac53e2e0ad"
 
 [[package]]
 name = "onnx-extractor"
-version = "0.3.3"
+version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95a9d3fb7b1effdc7827cb9f01de3aba89409f03e02ec33eb80779ffaa104fbe"
+checksum = "7f8a7b1752ce77203505f0939b9861ec10905100d017720bc66400502ce1e531"
 dependencies = [
+ "memmap2",
  "prost 0.14.3",
  "prost-build",
 ]
